@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import {
   Sparkles,
   Eye,
@@ -7,16 +7,33 @@ import {
   RotateCcw,
   Ban,
   RefreshCw,
+  Move,
+  Layers,
+  Wand2,
 } from 'lucide-react';
 import { recommendBottoms } from '../utils/coordiRecommender';
 import { COLOR_SWATCHES } from '../data/sampleClothes';
 
 const DEFAULT_ADJUST = {
-  overlapOffset: 0, // px 단위 (-50 ~ +60)
+  overlapOffset: 0,
   outerScale: 1,
   topScale: 1,
   bottomScale: 1,
 };
+
+const DEFAULT_POSITIONS = {
+  outer: { x: 0, y: 0 },
+  top: { x: 0, y: 0 },
+  bottom: { x: 0, y: 0 },
+};
+
+const BACKDROPS = [
+  { id: 'white', label: '화이트', className: 'bg-white' },
+  { id: 'warm', label: '웜 베이지', className: 'bg-[#f6f3ee]' },
+  { id: 'studio', label: '스튜디오', className: 'bg-gradient-to-b from-neutral-50 to-neutral-100' },
+];
+
+const clamp = (val, min, max) => Math.max(min, Math.min(max, val));
 
 export default function CoordiRoomView({ clothes }) {
   const outers = useMemo(
@@ -42,11 +59,17 @@ export default function CoordiRoomView({ clothes }) {
   const [hasRecommended, setHasRecommended] = useState(false);
   const [recIndex, setRecIndex] = useState(0);
 
-  // 프리뷰 미세 조정 상태
+  // 프리뷰 컨트롤 상태
   const [showOuter, setShowOuter] = useState(true);
   const [adjust, setAdjust] = useState(DEFAULT_ADJUST);
+  const [positions, setPositions] = useState(DEFAULT_POSITIONS);
+  const [isLayeredSpread, setIsLayeredSpread] = useState(false);
+  const [blendWhiteBg, setBlendWhiteBg] = useState(false);
+  const [backdropId, setBackdropId] = useState('studio');
+  const [draggingLayer, setDraggingLayer] = useState(null);
 
-  // 옷 삭제 등으로 선택된 아이템이 사라졌을 때 안전하게 보정
+  const dragRef = useRef(null);
+
   const selectedOuter = useMemo(
     () => outers.find((o) => o.id === selectedOuterId) || null,
     [outers, selectedOuterId]
@@ -57,7 +80,6 @@ export default function CoordiRoomView({ clothes }) {
     [tops, selectedTopId]
   );
 
-  // 규칙 기반 바지 추천 리스트 계산
   const recommendations = useMemo(
     () =>
       recommendBottoms({
@@ -68,7 +90,6 @@ export default function CoordiRoomView({ clothes }) {
     [selectedOuter, showOuter, selectedTop, bottoms]
   );
 
-  // 아우터/상의 변경 시 추천 순위 초기화
   useEffect(() => {
     setRecIndex(0);
     setHasRecommended(false);
@@ -87,6 +108,73 @@ export default function CoordiRoomView({ clothes }) {
     }
   };
 
+  // 레이어드(아우터 옆으로 살짝 비켜두기) 토글
+  const handleToggleLayeredSpread = () => {
+    setIsLayeredSpread((prev) => {
+      const next = !prev;
+      if (next) {
+        setPositions({
+          outer: { x: -62, y: 6 },
+          top: { x: 42, y: 0 },
+          bottom: { x: 0, y: 0 },
+        });
+      } else {
+        setPositions(DEFAULT_POSITIONS);
+      }
+      return next;
+    });
+  };
+
+  // 전체 위치 및 크기 초기화
+  const handleResetAll = () => {
+    setAdjust(DEFAULT_ADJUST);
+    setPositions(DEFAULT_POSITIONS);
+    setIsLayeredSpread(false);
+  };
+
+  // 드래그 시작/이동/종료 (PC 마우스 + 모바일 터치 공용)
+  const handlePointerDown = (layer, e) => {
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setDraggingLayer(layer);
+    dragRef.current = {
+      layer,
+      startX: e.clientX,
+      startY: e.clientY,
+      origX: positions[layer].x,
+      origY: positions[layer].y,
+    };
+  };
+
+  const handlePointerMove = (e) => {
+    if (!dragRef.current) return;
+    const { layer, startX, startY, origX, origY } = dragRef.current;
+    const dx = e.clientX - startX;
+    const dy = e.clientY - startY;
+
+    setPositions((prev) => ({
+      ...prev,
+      [layer]: {
+        x: clamp(Math.round(origX + dx), -140, 140),
+        y: clamp(Math.round(origY + dy), -140, 140),
+      },
+    }));
+  };
+
+  const handlePointerUp = () => {
+    dragRef.current = null;
+    setDraggingLayer(null);
+  };
+
+  // Multiply(흰 배경 투명화)가 켜지면 순백 배경이 가장 자연스러움
+  const activeBackdropClass = blendWhiteBg
+    ? 'bg-white'
+    : BACKDROPS.find((b) => b.id === backdropId)?.className || 'bg-neutral-50';
+
+  const imgEffectClass = blendWhiteBg
+    ? 'mix-blend-multiply'
+    : 'drop-shadow-[0_14px_18px_rgba(0,0,0,0.14)]';
+
   return (
     <section className="grid grid-cols-1 gap-6 lg:grid-cols-12">
       {/* 좌측(모바일 상단): 아우터/상의 선택 + 추천 버튼 */}
@@ -101,7 +189,6 @@ export default function CoordiRoomView({ clothes }) {
           </div>
 
           <div className="flex gap-2.5 overflow-x-auto pb-1 no-scrollbar">
-            {/* 선택 안 함 카드 */}
             <button
               type="button"
               onClick={() => setSelectedOuterId(null)}
@@ -195,7 +282,7 @@ export default function CoordiRoomView({ clothes }) {
         </div>
 
         {/* 바지 코디 추천 버튼 & 추천 이유 */}
-        <div className="rounded-2xl border border-neutral-200/80 bg-white p-4 space-y-3">
+        <div className="space-y-3 rounded-2xl border border-neutral-200/80 bg-white p-4">
           <button
             type="button"
             onClick={handleRecommendClick}
@@ -219,7 +306,7 @@ export default function CoordiRoomView({ clothes }) {
               추천할 하의를 옷장에 먼저 추가해 주세요.
             </p>
           ) : hasRecommended && currentRec ? (
-            <div className="rounded-xl bg-neutral-50 p-3 border border-neutral-200/70">
+            <div className="rounded-xl border border-neutral-200/70 bg-neutral-50 p-3">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5">
                   <span className="rounded-md bg-neutral-900 px-1.5 py-0.5 text-[10px] font-semibold text-white">
@@ -255,26 +342,63 @@ export default function CoordiRoomView({ clothes }) {
       {/* 우측(모바일 하단): 정면샷 코디 프리뷰 & 미세 조정 컨트롤 */}
       <div className="space-y-4 lg:col-span-7">
         {/* 정면샷 코디 프리뷰 캔버스 */}
-        <div className="overflow-hidden rounded-3xl border border-neutral-200/80 bg-gradient-to-b from-neutral-50 to-neutral-100/70">
-          <div className="flex items-center justify-between border-b border-neutral-200/60 bg-white/70 px-4 py-3">
-            <span className="text-xs font-semibold text-neutral-700">
-              정면샷 코디 프리뷰
-            </span>
-            <div className="flex items-center gap-2">
+        <div
+          className={`overflow-hidden rounded-3xl border border-neutral-200/80 transition-colors ${activeBackdropClass}`}
+        >
+          {/* 상단 툴바 */}
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-200/60 bg-white/85 px-4 py-3 backdrop-blur-xs">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-neutral-700">
+              <Move className="h-3.5 w-3.5 text-neutral-400" />
+              <span>옷을 드래그해 자유롭게 배치</span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              {/* 흰 배경 투명화 토글 (실사 쇼핑몰 사진용) */}
+              <button
+                type="button"
+                onClick={() => setBlendWhiteBg((prev) => !prev)}
+                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium transition ${
+                  blendWhiteBg
+                    ? 'bg-indigo-600 text-white'
+                    : 'border border-neutral-300 bg-white text-neutral-600 hover:bg-neutral-50'
+                }`}
+                title="흰 배경이 있는 실사 상품 사진의 배경을 자연스럽게 투명화합니다"
+              >
+                <Wand2 className="h-3 w-3" />
+                <span>흰 배경 투명화</span>
+              </button>
+
+              {/* 레이어드(아우터 살짝 비켜두기) 토글 */}
+              {selectedOuter && showOuter && (
+                <button
+                  type="button"
+                  onClick={handleToggleLayeredSpread}
+                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium transition ${
+                    isLayeredSpread
+                      ? 'bg-neutral-900 text-white'
+                      : 'border border-neutral-300 bg-white text-neutral-600 hover:bg-neutral-50'
+                  }`}
+                >
+                  <Layers className="h-3 w-3" />
+                  <span>아우터 비켜두기</span>
+                </button>
+              )}
+
+              {/* 아우터 표시 ON/OFF */}
               {selectedOuter && (
                 <button
                   type="button"
                   onClick={() => setShowOuter((prev) => !prev)}
-                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition ${
+                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium transition ${
                     showOuter
                       ? 'bg-neutral-900 text-white'
                       : 'border border-neutral-300 bg-white text-neutral-600'
                   }`}
                 >
                   {showOuter ? (
-                    <Eye className="h-3.5 w-3.5" />
+                    <Eye className="h-3 w-3" />
                   ) : (
-                    <EyeOff className="h-3.5 w-3.5" />
+                    <EyeOff className="h-3 w-3" />
                   )}
                   <span>아우터 {showOuter ? 'ON' : 'OFF'}</span>
                 </button>
@@ -282,22 +406,31 @@ export default function CoordiRoomView({ clothes }) {
             </div>
           </div>
 
-          {/* relative / absolute + z-index 레이어 배치 영역 */}
-          <div className="relative mx-auto h-[460px] w-full max-w-[380px] select-none overflow-hidden sm:h-[520px]">
+          {/* relative / absolute + z-index 드래그 가능 레이어 영역 */}
+          <div className="relative mx-auto h-[480px] w-full max-w-[400px] select-none overflow-hidden sm:h-[540px]">
             {/* 하의 레이어 (z-10) */}
             {activeBottom && (
               <div
-                className="pointer-events-none absolute left-1/2 z-10 flex w-[60%] justify-center transition-all duration-200"
+                onPointerDown={(e) => handlePointerDown('bottom', e)}
+                onPointerMove={handlePointerMove}
+                onPointerUp={handlePointerUp}
+                onPointerCancel={handlePointerUp}
+                className={`absolute left-1/2 z-10 flex w-[60%] touch-none justify-center ${
+                  draggingLayer === 'bottom'
+                    ? 'cursor-grabbing ring-1 ring-neutral-400/60 rounded-xl'
+                    : 'cursor-grab transition-transform duration-150'
+                }`}
                 style={{
-                  top: `${215 + adjust.overlapOffset}px`,
-                  transform: `translateX(-50%) scale(${adjust.bottomScale})`,
+                  top: `${218 + adjust.overlapOffset}px`,
+                  transform: `translate(calc(-50% + ${positions.bottom.x}px), ${positions.bottom.y}px) scale(${adjust.bottomScale})`,
                   transformOrigin: 'top center',
                 }}
               >
                 <img
                   src={activeBottom.imageUrl}
                   alt={activeBottom.name}
-                  className="max-h-[250px] w-full object-contain drop-shadow-sm"
+                  draggable={false}
+                  className={`pointer-events-none max-h-[260px] w-full object-contain ${imgEffectClass}`}
                 />
               </div>
             )}
@@ -305,17 +438,26 @@ export default function CoordiRoomView({ clothes }) {
             {/* 상의 레이어 (z-20) */}
             {selectedTop && (
               <div
-                className="pointer-events-none absolute left-1/2 z-20 flex w-[56%] justify-center transition-all duration-200"
+                onPointerDown={(e) => handlePointerDown('top', e)}
+                onPointerMove={handlePointerMove}
+                onPointerUp={handlePointerUp}
+                onPointerCancel={handlePointerUp}
+                className={`absolute left-1/2 z-20 flex w-[56%] touch-none justify-center ${
+                  draggingLayer === 'top'
+                    ? 'cursor-grabbing ring-1 ring-neutral-400/60 rounded-xl'
+                    : 'cursor-grab transition-transform duration-150'
+                }`}
                 style={{
                   top: '44px',
-                  transform: `translateX(-50%) scale(${adjust.topScale})`,
+                  transform: `translate(calc(-50% + ${positions.top.x}px), ${positions.top.y}px) scale(${adjust.topScale})`,
                   transformOrigin: 'top center',
                 }}
               >
                 <img
                   src={selectedTop.imageUrl}
                   alt={selectedTop.name}
-                  className="max-h-[210px] w-full object-contain drop-shadow-sm"
+                  draggable={false}
+                  className={`pointer-events-none max-h-[215px] w-full object-contain ${imgEffectClass}`}
                 />
               </div>
             )}
@@ -323,21 +465,53 @@ export default function CoordiRoomView({ clothes }) {
             {/* 아우터 레이어 (z-30) */}
             {selectedOuter && showOuter && (
               <div
-                className="pointer-events-none absolute left-1/2 z-30 flex w-[64%] justify-center transition-all duration-200"
+                onPointerDown={(e) => handlePointerDown('outer', e)}
+                onPointerMove={handlePointerMove}
+                onPointerUp={handlePointerUp}
+                onPointerCancel={handlePointerUp}
+                className={`absolute left-1/2 z-30 flex w-[64%] touch-none justify-center ${
+                  draggingLayer === 'outer'
+                    ? 'cursor-grabbing ring-1 ring-neutral-400/60 rounded-xl'
+                    : 'cursor-grab transition-transform duration-150'
+                }`}
                 style={{
                   top: '34px',
-                  transform: `translateX(-50%) scale(${adjust.outerScale})`,
+                  transform: `translate(calc(-50% + ${positions.outer.x}px), ${positions.outer.y}px) rotate(${
+                    isLayeredSpread ? '-3deg' : '0deg'
+                  }) scale(${adjust.outerScale})`,
                   transformOrigin: 'top center',
                 }}
               >
                 <img
                   src={selectedOuter.imageUrl}
                   alt={selectedOuter.name}
-                  className="max-h-[235px] w-full object-contain drop-shadow-md"
+                  draggable={false}
+                  className={`pointer-events-none max-h-[240px] w-full object-contain ${imgEffectClass}`}
                 />
               </div>
             )}
           </div>
+
+          {/* 하단 스튜디오 배경 선택 바 */}
+          {!blendWhiteBg && (
+            <div className="flex items-center justify-end gap-1.5 border-t border-neutral-200/50 bg-white/70 px-4 py-2">
+              <span className="text-[11px] text-neutral-400 mr-1">배경</span>
+              {BACKDROPS.map((bg) => (
+                <button
+                  key={bg.id}
+                  type="button"
+                  onClick={() => setBackdropId(bg.id)}
+                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium transition ${
+                    backdropId === bg.id
+                      ? 'bg-neutral-900 text-white'
+                      : 'text-neutral-500 hover:bg-neutral-200/60'
+                  }`}
+                >
+                  {bg.label}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* 프리뷰 하단 미세 조정 컨트롤 */}
@@ -349,11 +523,11 @@ export default function CoordiRoomView({ clothes }) {
             </div>
             <button
               type="button"
-              onClick={() => setAdjust(DEFAULT_ADJUST)}
+              onClick={handleResetAll}
               className="inline-flex items-center gap-1 text-[11px] font-medium text-neutral-500 hover:text-neutral-900"
             >
               <RotateCcw className="h-3 w-3" />
-              초기화
+              위치·크기 초기화
             </button>
           </div>
 
@@ -388,8 +562,8 @@ export default function CoordiRoomView({ clothes }) {
               </div>
               <input
                 type="range"
-                min={0.7}
-                max={1.35}
+                min={0.65}
+                max={1.4}
                 step={0.05}
                 disabled={!selectedOuter || !showOuter}
                 value={adjust.outerScale}
@@ -411,8 +585,8 @@ export default function CoordiRoomView({ clothes }) {
               </div>
               <input
                 type="range"
-                min={0.7}
-                max={1.35}
+                min={0.65}
+                max={1.4}
                 step={0.05}
                 value={adjust.topScale}
                 onChange={(e) =>
@@ -433,8 +607,8 @@ export default function CoordiRoomView({ clothes }) {
               </div>
               <input
                 type="range"
-                min={0.7}
-                max={1.35}
+                min={0.65}
+                max={1.4}
                 step={0.05}
                 value={adjust.bottomScale}
                 onChange={(e) =>
