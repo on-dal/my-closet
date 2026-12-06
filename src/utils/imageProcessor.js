@@ -40,56 +40,41 @@ function blobToDataUrl(blob) {
   });
 }
 
-export async function removeBackground(imageSource, apiKey) {
-  const trimmedKey = (apiKey || '').trim();
-  if (!trimmedKey) {
-    return {
-      imageUrl: imageSource,
-      backgroundRemoved: false,
-      reason: 'API 키가 없어 원본 이미지로 저장합니다.',
-    };
-  }
-
+/**
+ * 브라우저 내장 무료 AI(@imgly/background-removal)로 배경을 제거해 투명 PNG로 변환합니다.
+ * 외부 API 키가 필요 없으며, 실패 시 에러 없이 원본 이미지를 반환합니다.
+ */
+export async function removeBackground(imageSource, onProgress) {
   try {
-    const formData = new FormData();
-    formData.append('size', 'auto');
+    const mod = await import('@imgly/background-removal');
+    const imglyRemoveBg = mod.removeBackground || mod.default;
 
-    if (imageSource.startsWith('data:')) {
-      const res = await fetch(imageSource);
-      const blob = await res.blob();
-      formData.append('image_file', blob, 'clothes.png');
-    } else {
-      formData.append('image_url', imageSource);
-    }
-
-    const response = await fetch('https://api.remove.bg/v1.0/removebg', {
-      method: 'POST',
-      headers: {
-        'X-Api-Key': trimmedKey,
+    const blob = await imglyRemoveBg(imageSource, {
+      model: 'isnet_quint8', // 가장 가볍고 빠른 모델
+      output: {
+        format: 'image/png',
+        quality: 0.9,
       },
-      body: formData,
+      progress: (key, current, total) => {
+        if (onProgress && total > 0) {
+          const percent = Math.round((current / total) * 100);
+          onProgress(percent);
+        }
+      },
     });
 
-    if (!response.ok) {
-      return {
-        imageUrl: imageSource,
-        backgroundRemoved: false,
-        reason: `배경 제거 실패(HTTP ${response.status})로 원본 이미지를 사용합니다.`,
-      };
-    }
-
-    const resultBlob = await response.blob();
-    const pngDataUrl = await blobToDataUrl(resultBlob);
+    const pngDataUrl = await blobToDataUrl(blob);
     return {
       imageUrl: pngDataUrl,
       backgroundRemoved: true,
-      reason: '배경이 투명 PNG로 깔끔하게 제거되었습니다.',
+      reason: 'AI로 배경이 투명 PNG로 제거되었습니다.',
     };
-  } catch {
+  } catch (error) {
+    console.warn('브라우저 AI 배경 제거 실패(원본 폴백):', error);
     return {
       imageUrl: imageSource,
       backgroundRemoved: false,
-      reason: '배경 제거 요청 중 오류가 발생해 원본 이미지로 저장합니다.',
+      reason: '배경 제거에 실패해 원본 이미지로 저장했습니다.',
     };
   }
 }
