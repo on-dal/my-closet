@@ -58,29 +58,36 @@ const fetchImageBlobWithFallback = async (imageSrc) => {
     return res.blob();
   }
 
-  try {
-    const directRes = await fetch(imageSrc, { mode: 'cors' });
-    if (directRes.ok) {
-      return await directRes.blob();
+  const candidates = [
+    { url: imageSrc, options: { mode: 'cors' } },
+    { url: `/api/image-proxy?url=${encodeURIComponent(imageSrc)}`, options: {} },
+    {
+      url: `https://wsrv.nl/?url=${encodeURIComponent(imageSrc)}&w=800&output=png`,
+      options: { mode: 'cors' },
+    },
+  ];
+
+  let lastStatus = '';
+  for (const { url, options } of candidates) {
+    try {
+      const res = await fetch(url, options);
+      const contentType = res.headers.get('content-type') || '';
+      if (
+        res.ok &&
+        (contentType.startsWith('image/') ||
+          contentType.includes('octet-stream'))
+      ) {
+        return await res.blob();
+      }
+      lastStatus = `${res.status}`;
+    } catch {
+      // 다음 우회 경로 시도
     }
-  } catch {
-    // CORS 차단 시 Vercel 프록시로 자동 우회
   }
 
-  const proxyRes = await fetch(
-    `/api/image-proxy?url=${encodeURIComponent(imageSrc)}`
+  throw new Error(
+    `링크 이미지를 불러올 수 없습니다.${lastStatus ? ` (상태코드: ${lastStatus})` : ''} 이미지를 저장해서 파일로 올려주세요.`
   );
-  if (!proxyRes.ok) {
-    let message = '링크 이미지를 불러올 수 없습니다.';
-    try {
-      const errData = await proxyRes.json();
-      if (errData?.error) message = errData.error;
-    } catch {
-      // ignore
-    }
-    throw new Error(message);
-  }
-  return proxyRes.blob();
 };
 
 export const removeBackground = async (imageSrc, onProgress) => {
