@@ -1,306 +1,235 @@
-export function resizeImageFile(file, maxWidth = 800) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error('파일을 읽을 수 없습니다.'));
-    reader.onload = (event) => {
-      const img = new Image();
-      img.onerror = () => reject(new Error('이미지를 불러올 수 없습니다.'));
-      img.onload = () => {
-        const scale = img.width > maxWidth ? maxWidth / img.width : 1;
-        const targetWidth = Math.round(img.width * scale);
-        const targetHeight = Math.round(img.height * scale);
-
-        const canvas = document.createElement('canvas');
-        canvas.width = targetWidth;
-        canvas.height = targetHeight;
-
-        const ctx = canvas.getContext('2d');
-        ctx.clearRect(0, 0, targetWidth, targetHeight);
-        ctx.drawImage(img, 0, 0, targetWidth, targetHeight);
-
-        const isTransparentType =
-          file.type === 'image/png' || file.type === 'image/webp';
-        const outputMime = isTransparentType ? 'image/png' : 'image/jpeg';
-        const quality = isTransparentType ? undefined : 0.85;
-
-        resolve(canvas.toDataURL(outputMime, quality));
-      };
-      img.src = event.target.result;
-    };
-    reader.readAsDataURL(file);
-  });
-}
-
-function blobToDataUrl(blob) {
-  return new Promise((resolve, reject) => {
+const blobToDataUrl = (blob) =>
+  new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onloadend = () => resolve(reader.result);
-    reader.onerror = reject;
+    reader.onerror = () => reject(new Error('이미지 변환에 실패했습니다.'));
     reader.readAsDataURL(blob);
   });
-}
 
-/**
- * 브라우저 내장 무료 AI(@imgly/background-removal)로 배경을 제거해 투명 PNG로 변환합니다.
- * 외부 API 키가 필요 없으며, 실패 시 에러 없이 원본 이미지를 반환합니다.
- */
-export async function removeBackground(imageSource, onProgress) {
+const resizeBlob = (blob, maxSize = 800, mimeType = 'image/png') =>
+  new Promise((resolve, reject) => {
+    const objectUrl = URL.createObjectURL(blob);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(objectUrl);
+      let { width, height } = img;
+      if (width > maxSize || height > maxSize) {
+        if (width >= height) {
+          height = Math.round((height * maxSize) / width);
+          width = maxSize;
+        } else {
+          width = Math.round((width * maxSize) / height);
+          height = maxSize;
+        }
+      }
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0, width, height);
+      canvas.toBlob(
+        (resized) => {
+          if (resized) resolve(resized);
+          else reject(new Error('이미지 리사이징에 실패했습니다.'));
+        },
+        mimeType,
+        0.9
+      );
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      reject(new Error('이미지를 읽을 수 없습니다.'));
+    };
+    img.src = objectUrl;
+  });
+
+export const resizeImageFile = async (file, maxSize = 800) => {
+  const resized = await resizeBlob(file, maxSize, 'image/jpeg');
+  return blobToDataUrl(resized);
+};
+
+const fetchImageBlobWithFallback = async (imageSrc) => {
+  if (imageSrc instanceof Blob) {
+    return imageSrc;
+  }
+
+  if (typeof imageSrc === 'string' && imageSrc.startsWith('data:')) {
+    const res = await fetch(imageSrc);
+    return res.blob();
+  }
+
   try {
-    const mod = await import('@imgly/background-removal');
-    const imglyRemoveBg = mod.removeBackground || mod.default;
+    const directRes = await fetch(imageSrc, { mode: 'cors' });
+    if (directRes.ok) {
+      return await directRes.blob();
+    }
+  } catch {
+    // CORS 차단 시 Vercel 프록시로 자동 우회
+  }
 
-    const blob = await imglyRemoveBg(imageSource, {
-      model: 'isnet_quint8', // 가장 가볍고 빠른 모델
-      output: {
-        format: 'image/png',
-        quality: 0.9,
-      },
-      progress: (key, current, total) => {
+  const proxyRes = await fetch(
+    `/api/image-proxy?url=${encodeURIComponent(imageSrc)}`
+  );
+  if (!proxyRes.ok) {
+    let message = '링크 이미지를 불러올 수 없습니다.';
+    try {
+      const errData = await proxyRes.json();
+      if (errData?.error) message = errData.error;
+    } catch {
+      // ignore
+    }
+    throw new Error(message);
+  }
+  return proxyRes.blob();
+};
+
+export const removeBackground = async (imageSrc, onProgress) => {
+  try {
+    if (onProgress) onProgress(5);
+    const rawBlob = await fetchImageBlobWithFallback(imageSrc);
+    const resizedBlob = await resizeBlob(rawBlob, 800, 'image/png');
+
+    const { removeBackground: imglyRemoveBackground } = await import(
+      '@imgly/background-removal'
+    );
+
+    const cutoutBlob = await imglyRemoveBackground(resizedBlob, {
+      model: 'isnet_quint8',
+      output: { format: 'image/png' },
+      progress: (_key, current, total) => {
         if (onProgress && total > 0) {
-          const percent = Math.round((current / total) * 100);
-          onProgress(percent);
+          onProgress(Math.min(99, Math.round((current / total) * 100)));
         }
       },
     });
 
-    const pngDataUrl = await blobToDataUrl(blob);
+    if (onProgress) onProgress(100);
+    const cutoutDataUrl = await blobToDataUrl(cutoutBlob);
     return {
-      imageUrl: pngDataUrl,
-      backgroundRemoved: true,
-      reason: 'AI로 배경이 투명 PNG로 제거되었습니다.',
+      imageUrl: cutoutDataUrl,
+      removed: true,
+      reason: '무료 AI로 배경을 깔끔하게 제거했습니다.',
     };
-  } catch (error) {
-    console.warn('브라우저 AI 배경 제거 실패(원본 폴백):', error);
+  } catch (err) {
     return {
-      imageUrl: imageSource,
-      backgroundRemoved: false,
-      reason: '배경 제거에 실패해 원본 이미지로 저장했습니다.',
+      imageUrl: typeof imageSrc === 'string' ? imageSrc : '',
+      removed: false,
+      reason:
+        err?.message ||
+        '배경 제거에 실패해 원본 이미지로 저장했습니다.',
     };
   }
-}
+};
 
-/* =========================================================
-   다중 색상 · 핏 자동 판단 유틸리티
-   ========================================================= */
-
-const COLOR_KEYWORDS = [
-  { color: '네이비', words: ['네이비', '남색', 'navy'] },
-  { color: '데님', words: ['데님', '인디고', '중청', '연청', '진청', '청바지', 'denim', 'indigo', 'jean'] },
-  { color: '카키', words: ['카키', '올리브', '국방', '그린', 'khaki', 'olive', 'green'] },
-  { color: '브라운', words: ['브라운', '된장', '갈색', '초코', '모카', '카멜', 'brown', 'camel', 'mocha'] },
-  { color: '오트밀', words: ['오트밀', 'oatmeal'] },
-  { color: '아이보리', words: ['아이보리', '크림', 'ivory', 'cream'] },
-  { color: '베이지', words: ['베이지', '샌드', '탄', 'beige', 'sand'] },
-  { color: '화이트', words: ['화이트', '백색', '흰', 'white'] },
-  { color: '그레이', words: ['그레이', '차콜', '회색', '먹색', '멜란지', '실버', 'gray', 'grey', 'charcoal', 'silver'] },
-  { color: '블랙', words: ['블랙', '검정', '흑청', '까만', 'black'] },
+const KEYWORD_COLORS = [
+  { color: '아이보리', keywords: ['아이보리', 'ivory', '크림', 'cream', '에크루', 'ecru'] },
+  { color: '오트밀', keywords: ['오트밀', 'oatmeal', '멜란지'] },
+  { color: '블랙', keywords: ['블랙', 'black', '검정', '검은', '먹색'] },
+  { color: '화이트', keywords: ['화이트', 'white', '흰색', '백색'] },
+  { color: '그레이', keywords: ['그레이', 'gray', 'grey', '회색', '차콜', 'charcoal', '실버'] },
+  { color: '네이비', keywords: ['네이비', 'navy', '남색', '다크블루'] },
+  { color: '카키', keywords: ['카키', 'khaki', '올리브', 'olive', '국방', '그린', 'green'] },
+  { color: '브라운', keywords: ['브라운', 'brown', '갈색', '된장', '모카', '초코', '코코아', '탄'] },
+  { color: '베이지', keywords: ['베이지', 'beige', '샌드', '카멜', 'camel'] },
+  { color: '데님', keywords: ['데님', 'denim', '청바지', '인디고', 'indigo', '생지', '중청', '연청', '흑청'] },
 ];
 
-const FIT_KEYWORDS = [
-  {
-    fit: '와이드',
-    words: ['와이드', '벌룬', '오버', '루즈', '배기', '빅', '파카', '아노락', 'wide', 'balloon', 'over', 'loose', 'baggy'],
-  },
-  {
-    fit: '슬림',
-    words: ['슬림', '스키니', '테이퍼드', '타이트', '크롭', 'slim', 'skinny', 'tapered'],
-  },
-  {
-    fit: '레귤러',
-    words: ['레귤러', '스트레이트', '스탠다드', '세미', '정핏', 'regular', 'straight', 'standard'],
-  },
-];
+const rgbToColorName = (r, g, b) => {
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const diff = max - min;
+  const lum = 0.299 * r + 0.587 * g + 0.114 * b;
 
-function detectColorsFromText(text) {
-  const lower = (text || '').toLowerCase();
-  const matched = [];
-  for (const rule of COLOR_KEYWORDS) {
-    if (rule.words.some((w) => lower.includes(w))) {
-      matched.push(rule.color);
-    }
+  if (lum < 48 && diff < 28) return '블랙';
+  if (lum > 235 && diff < 14) return '화이트';
+  if (lum > 215 && r >= g && g >= b && diff <= 30) return '아이보리';
+  if (lum > 185 && lum <= 220 && r >= g && g >= b && diff <= 26) return '오트밀';
+  if (diff < 22) return '그레이';
+  if (b > r + 15 && b > g) {
+    if (lum < 85) return '네이비';
+    return '데님';
   }
-  return matched;
-}
-
-function detectFitFromText(text) {
-  const lower = (text || '').toLowerCase();
-  for (const rule of FIT_KEYWORDS) {
-    if (rule.words.some((w) => lower.includes(w))) {
-      return rule.fit;
-    }
-  }
-  return null;
-}
-
-function rgbToHsl(r, g, b) {
-  const rn = r / 255;
-  const gn = g / 255;
-  const bn = b / 255;
-  const max = Math.max(rn, gn, bn);
-  const min = Math.min(rn, gn, bn);
-  let h = 0;
-  let s = 0;
-  const l = (max + min) / 2;
-
-  if (max !== min) {
-    const d = max - min;
-    s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
-    switch (max) {
-      case rn:
-        h = (gn - bn) / d + (gn < bn ? 6 : 0);
-        break;
-      case gn:
-        h = (bn - rn) / d + 2;
-        break;
-      default:
-        h = (rn - gn) / d + 4;
-        break;
-    }
-    h *= 60;
-  }
-
-  return { h, s, l };
-}
-
-function classifyRgbToColor(r, g, b) {
-  const { h, s, l } = rgbToHsl(r, g, b);
-
-  if (l < 0.18) return '블랙';
-  if (s < 0.12) {
-    if (l > 0.86) return '화이트';
-    if (l > 0.78) return '아이보리';
-    if (l < 0.28) return '블랙';
-    return '그레이';
-  }
-
-  if (h >= 195 && h <= 255) {
-    return l < 0.33 ? '네이비' : '데님';
-  }
-  if (h >= 60 && h < 195) {
-    return '카키';
-  }
-  if (h >= 15 && h < 60) {
-    if (l > 0.86) return '아이보리';
-    if (l > 0.74) return '오트밀';
-    if (l > 0.58) return '베이지';
+  if (g >= r && g > b && lum < 150) return '카키';
+  if (r > g && g > b) {
+    if (lum > 165) return '베이지';
     return '브라운';
   }
-  return l > 0.65 ? '베이지' : '브라운';
-}
+  return '그레이';
+};
 
-function inspectImageCanvas(imageUrl) {
-  return new Promise((resolve) => {
-    if (!imageUrl) {
-      resolve(null);
-      return;
-    }
+const detectColorsFromImage = (imageSrc) =>
+  new Promise((resolve) => {
+    if (!imageSrc) return resolve([]);
     const img = new Image();
     img.crossOrigin = 'anonymous';
-    img.onerror = () => resolve(null);
     img.onload = () => {
       try {
-        const size = 120;
         const canvas = document.createElement('canvas');
+        const size = 64;
         canvas.width = size;
         canvas.height = size;
         const ctx = canvas.getContext('2d');
-        ctx.clearRect(0, 0, size, size);
         ctx.drawImage(img, 0, 0, size, size);
-
         const { data } = ctx.getImageData(0, 0, size, size);
 
-        let minX = size;
-        let maxX = 0;
-        let minY = size;
-        let maxY = 0;
-
-        let opaqueCount = 0;
-        let coloredCount = 0;
-        let sumR = 0;
-        let sumG = 0;
-        let sumB = 0;
-
-        for (let y = 0; y < size; y++) {
-          for (let x = 0; x < size; x++) {
-            const idx = (y * size + x) * 4;
-            const r = data[idx];
-            const g = data[idx + 1];
-            const b = data[idx + 2];
-            const a = data[idx + 3];
-
-            if (a < 128) continue;
-            opaqueCount++;
-
-            const isNearWhiteBg = r > 240 && g > 240 && b > 240;
-            if (!isNearWhiteBg) {
-              if (x < minX) minX = x;
-              if (x > maxX) maxX = x;
-              if (y < minY) minY = y;
-              if (y > maxY) maxY = y;
-
-              if (x > size * 0.18 && x < size * 0.82 && y > size * 0.15 && y < size * 0.85) {
-                sumR += r;
-                sumG += g;
-                sumB += b;
-                coloredCount++;
-              }
-            }
-          }
+        const counts = {};
+        let validPixels = 0;
+        for (let i = 0; i < data.length; i += 4) {
+          const r = data[i];
+          const g = data[i + 1];
+          const b = data[i + 2];
+          const a = data[i + 3];
+          if (a < 128) continue;
+          if (r > 246 && g > 246 && b > 246) continue;
+          const name = rgbToColorName(r, g, b);
+          counts[name] = (counts[name] || 0) + 1;
+          validPixels++;
         }
 
-        let detectedColor = null;
-        if (opaqueCount > 0 && coloredCount / opaqueCount < 0.08) {
-          detectedColor = '화이트';
-        } else if (coloredCount > 0) {
-          detectedColor = classifyRgbToColor(
-            sumR / coloredCount,
-            sumG / coloredCount,
-            sumB / coloredCount
-          );
-        }
+        if (validPixels === 0) return resolve(['화이트']);
+        const sorted = Object.entries(counts)
+          .sort((a, b) => b[1] - a[1])
+          .filter(([, count]) => count / validPixels >= 0.18)
+          .slice(0, 2)
+          .map(([name]) => name);
 
-        let aspectRatio = null;
-        if (maxX > minX && maxY > minY) {
-          aspectRatio = (maxX - minX) / (maxY - minY);
-        }
-
-        resolve({ color: detectedColor, aspectRatio });
+        resolve(sorted);
       } catch {
-        resolve(null);
+        resolve([]);
       }
     };
-    img.src = imageUrl;
+    img.onerror = () => resolve([]);
+    img.src = imageSrc;
   });
-}
 
-export async function analyzeClothingAttributes({ imageUrl, name, category }) {
-  const textColors = detectColorsFromText(name);
-  const textFit = detectFitFromText(name);
-  const visual = await inspectImageCanvas(imageUrl);
+export const analyzeClothingAttributes = async ({
+  imageUrl = '',
+  name = '',
+  category = 'top',
+} = {}) => {
+  const text = `${name}`.toLowerCase();
 
-  const colors =
-    textColors.length > 0
-      ? textColors
-      : visual?.color
-        ? [visual.color]
-        : ['블랙'];
-
-  let fit = textFit;
-  if (!fit) {
-    if (visual?.aspectRatio) {
-      if (category === 'bottom') {
-        if (visual.aspectRatio >= 0.72) fit = '와이드';
-        else if (visual.aspectRatio <= 0.46) fit = '슬림';
-        else fit = '레귤러';
-      } else {
-        if (visual.aspectRatio >= 0.96) fit = '와이드';
-        else if (visual.aspectRatio <= 0.65) fit = '슬림';
-        else fit = '레귤러';
-      }
-    } else {
-      fit = '레귤러';
+  let fit = '레귤러';
+  if (category !== 'shoes') {
+    if (/(와이드|오버|벌룬|루즈|박시|배기|wide|over|balloon|loose)/i.test(text)) {
+      fit = '와이드';
+    } else if (/(슬림|스키니|타이트|크롭|slim|skinny)/i.test(text)) {
+      fit = '슬림';
     }
   }
 
+  const detected = new Set();
+  for (const entry of KEYWORD_COLORS) {
+    if (entry.keywords.some((kw) => text.includes(kw))) {
+      detected.add(entry.color);
+    }
+  }
+
+  const pixelColors = await detectColorsFromImage(imageUrl);
+  for (const c of pixelColors) {
+    if (detected.size < 2) detected.add(c);
+  }
+
+  const colors = detected.size > 0 ? Array.from(detected) : ['블랙'];
   return { color: colors[0], colors, fit };
-}
+};
