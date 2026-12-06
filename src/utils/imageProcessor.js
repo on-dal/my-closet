@@ -1,6 +1,3 @@
-/**
- * 업로드된 이미지 파일을 Canvas로 리사이징 (최대 너비 maxWidth px 이하)
- */
 export function resizeImageFile(file, maxWidth = 800) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -43,10 +40,6 @@ function blobToDataUrl(blob) {
   });
 }
 
-/**
- * remove.bg API로 배경을 제거해 투명 PNG Data URL로 변환합니다.
- * API 키가 없거나 호출에 실패하면 에러 없이 원본 이미지를 반환합니다.
- */
 export async function removeBackground(imageSource, apiKey) {
   const trimmedKey = (apiKey || '').trim();
   if (!trimmedKey) {
@@ -102,7 +95,7 @@ export async function removeBackground(imageSource, apiKey) {
 }
 
 /* =========================================================
-   색상 · 핏 자동 판단 유틸리티 (키워드 + Canvas 픽셀 분석)
+   다중 색상 · 핏 자동 판단 유틸리티
    ========================================================= */
 
 const COLOR_KEYWORDS = [
@@ -110,9 +103,11 @@ const COLOR_KEYWORDS = [
   { color: '데님', words: ['데님', '인디고', '중청', '연청', '진청', '청바지', 'denim', 'indigo', 'jean'] },
   { color: '카키', words: ['카키', '올리브', '국방', '그린', 'khaki', 'olive', 'green'] },
   { color: '브라운', words: ['브라운', '된장', '갈색', '초코', '모카', '카멜', 'brown', 'camel', 'mocha'] },
-  { color: '베이지', words: ['베이지', '오트밀', '크림', '샌드', '탄', 'beige', 'oatmeal', 'cream', 'sand'] },
-  { color: '화이트', words: ['화이트', '아이보리', '백색', '흰', 'white', 'ivory'] },
-  { color: '그레이', words: ['그레이', '차콜', '회색', '먹색', '멜란지', 'gray', 'grey', 'charcoal'] },
+  { color: '오트밀', words: ['오트밀', 'oatmeal'] },
+  { color: '아이보리', words: ['아이보리', '크림', 'ivory', 'cream'] },
+  { color: '베이지', words: ['베이지', '샌드', '탄', 'beige', 'sand'] },
+  { color: '화이트', words: ['화이트', '백색', '흰', 'white'] },
+  { color: '그레이', words: ['그레이', '차콜', '회색', '먹색', '멜란지', '실버', 'gray', 'grey', 'charcoal', 'silver'] },
   { color: '블랙', words: ['블랙', '검정', '흑청', '까만', 'black'] },
 ];
 
@@ -131,14 +126,15 @@ const FIT_KEYWORDS = [
   },
 ];
 
-function detectColorFromText(text) {
+function detectColorsFromText(text) {
   const lower = (text || '').toLowerCase();
+  const matched = [];
   for (const rule of COLOR_KEYWORDS) {
     if (rule.words.some((w) => lower.includes(w))) {
-      return rule.color;
+      matched.push(rule.color);
     }
   }
-  return null;
+  return matched;
 }
 
 function detectFitFromText(text) {
@@ -185,8 +181,9 @@ function classifyRgbToColor(r, g, b) {
   const { h, s, l } = rgbToHsl(r, g, b);
 
   if (l < 0.18) return '블랙';
-  if (s < 0.14) {
-    if (l > 0.8) return '화이트';
+  if (s < 0.12) {
+    if (l > 0.86) return '화이트';
+    if (l > 0.78) return '아이보리';
     if (l < 0.28) return '블랙';
     return '그레이';
   }
@@ -198,7 +195,10 @@ function classifyRgbToColor(r, g, b) {
     return '카키';
   }
   if (h >= 15 && h < 60) {
-    return l > 0.6 ? '베이지' : '브라운';
+    if (l > 0.86) return '아이보리';
+    if (l > 0.74) return '오트밀';
+    if (l > 0.58) return '베이지';
+    return '브라운';
   }
   return l > 0.65 ? '베이지' : '브라운';
 }
@@ -253,7 +253,6 @@ function inspectImageCanvas(imageUrl) {
               if (y < minY) minY = y;
               if (y > maxY) maxY = y;
 
-              // 중앙 영역(여백 제외) 위주로 색상 샘플링
               if (x > size * 0.18 && x < size * 0.82 && y > size * 0.15 && y < size * 0.85) {
                 sumR += r;
                 sumG += g;
@@ -282,7 +281,6 @@ function inspectImageCanvas(imageUrl) {
 
         resolve({ color: detectedColor, aspectRatio });
       } catch {
-        // 외부 이미지 CORS 제한 시 안전하게 폴백
         resolve(null);
       }
     };
@@ -290,15 +288,17 @@ function inspectImageCanvas(imageUrl) {
   });
 }
 
-/**
- * 이미지 픽셀과 아이템 이름을 종합해 색상과 핏을 자동으로 판단합니다.
- */
 export async function analyzeClothingAttributes({ imageUrl, name, category }) {
-  const textColor = detectColorFromText(name);
+  const textColors = detectColorsFromText(name);
   const textFit = detectFitFromText(name);
   const visual = await inspectImageCanvas(imageUrl);
 
-  const color = textColor || visual?.color || '블랙';
+  const colors =
+    textColors.length > 0
+      ? textColors
+      : visual?.color
+        ? [visual.color]
+        : ['블랙'];
 
   let fit = textFit;
   if (!fit) {
@@ -317,5 +317,5 @@ export async function analyzeClothingAttributes({ imageUrl, name, category }) {
     }
   }
 
-  return { color, fit };
+  return { color: colors[0], colors, fit };
 }
