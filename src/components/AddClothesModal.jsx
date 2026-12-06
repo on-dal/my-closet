@@ -7,6 +7,7 @@ import {
   Loader2,
   Image as ImageIcon,
   Wand2,
+  Scissors,
 } from 'lucide-react';
 import { COLORS, FITS, COLOR_SWATCHES } from '../data/sampleClothes';
 import {
@@ -40,6 +41,8 @@ export default function AddClothesModal({
   // 브라우저 무료 AI 누끼 옵션
   const [useRemoveBg, setUseRemoveBg] = useState(true);
   const [bgProgress, setBgProgress] = useState(0);
+  const [isCuttingUrl, setIsCuttingUrl] = useState(false);
+  const [alreadyCutout, setAlreadyCutout] = useState(false);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -50,6 +53,9 @@ export default function AddClothesModal({
     if (!isOpen) return;
     setErrorMsg('');
     setBgProgress(0);
+    setIsCuttingUrl(false);
+    setAlreadyCutout(false);
+
     if (editingItem) {
       setBrand(editingItem.brand || '');
       setName(editingItem.name || '');
@@ -139,6 +145,7 @@ export default function AddClothesModal({
       return;
     }
     setErrorMsg('');
+    setAlreadyCutout(false);
     try {
       const resized = await resizeImageFile(file, 800);
       setUploadedDataUrl(resized);
@@ -152,6 +159,32 @@ export default function AddClothesModal({
     setIsDragging(false);
     const file = e.dataTransfer.files?.[0];
     handleFileProcess(file);
+  };
+
+  const handleCutoutUrlNow = async () => {
+    const targetUrl = imageUrlInput.trim();
+    if (!targetUrl) return;
+
+    setErrorMsg('');
+    setIsCuttingUrl(true);
+    setBgProgress(0);
+    try {
+      const result = await removeBackground(targetUrl, (pct) => {
+        setBgProgress(pct);
+      });
+      if (result.removed) {
+        setUploadedDataUrl(result.imageUrl);
+        setInputMode('upload');
+        setAlreadyCutout(true);
+      } else {
+        setErrorMsg(result.reason || '링크 이미지 누끼 제거에 실패했습니다.');
+      }
+    } catch (err) {
+      setErrorMsg(err.message || '링크 이미지 처리 중 오류가 발생했습니다.');
+    } finally {
+      setIsCuttingUrl(false);
+      setBgProgress(0);
+    }
   };
 
   const handleSubmit = async (e) => {
@@ -180,7 +213,7 @@ export default function AddClothesModal({
       const imageChanged = !isEditMode || previewUrl !== editingItem.imageUrl;
       const isSvgSample = previewUrl.startsWith('data:image/svg+xml');
 
-      if (imageChanged && useRemoveBg && !isSvgSample) {
+      if (imageChanged && useRemoveBg && !isSvgSample && !alreadyCutout) {
         const result = await removeBackground(previewUrl, (pct) => {
           setBgProgress(pct);
         });
@@ -258,7 +291,7 @@ export default function AddClothesModal({
             <span>무료 AI 배경 제거(누끼) 자동 적용</span>
           </label>
           <p className="mt-1 pl-6 text-[11px] text-neutral-500">
-            API 키 없이 브라우저에서 무료로 처리됩니다. (최초 1회 모델 로딩에 10~20초 소요, 이미 누끼 딴 사진은 체크 해제)
+            사진 업로드와 이미지 링크 모두 무료로 누끼가 적용됩니다. (최초 1회 모델 로딩 10~20초 소요)
           </p>
         </div>
 
@@ -321,7 +354,9 @@ export default function AddClothesModal({
                     className="h-36 w-36 object-contain"
                   />
                   <span className="text-xs text-neutral-500">
-                    클릭하거나 새 파일을 드래그해 변경 (800px 이하 자동 최적화)
+                    {alreadyCutout
+                      ? '누끼 제거 완료! (클릭해 다른 파일로 변경 가능)'
+                      : '클릭하거나 새 파일을 드래그해 변경 (800px 이하 자동 최적화)'}
                   </span>
                 </div>
               ) : (
@@ -343,7 +378,10 @@ export default function AddClothesModal({
               <input
                 type="url"
                 value={imageUrlInput}
-                onChange={(e) => setImageUrlInput(e.target.value)}
+                onChange={(e) => {
+                  setImageUrlInput(e.target.value);
+                  setAlreadyCutout(false);
+                }}
                 placeholder="https://example.com/clothes.png"
                 className="w-full rounded-xl border border-neutral-200 px-3.5 py-2.5 text-sm outline-none focus:border-neutral-900"
               />
@@ -363,6 +401,30 @@ export default function AddClothesModal({
                   </div>
                 )}
               </div>
+
+              {imageUrlInput.trim() && (
+                <button
+                  type="button"
+                  onClick={handleCutoutUrlNow}
+                  disabled={isCuttingUrl || isSubmitting}
+                  className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-neutral-200 bg-white py-2 text-xs font-medium text-neutral-800 transition hover:bg-neutral-50 disabled:opacity-60"
+                >
+                  {isCuttingUrl ? (
+                    <>
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      <span>
+                        링크 이미지 누끼 따는 중
+                        {bgProgress > 0 ? ` (${bgProgress}%)` : '...'}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <Scissors className="h-3.5 w-3.5 text-indigo-600" />
+                      <span>이 링크 바로 AI 누끼 따기 (미리 확인)</span>
+                    </>
+                  )}
+                </button>
+              )}
             </div>
           )}
 
@@ -526,14 +588,14 @@ export default function AddClothesModal({
             <button
               type="button"
               onClick={onClose}
-              disabled={isSubmitting}
+              disabled={isSubmitting || isCuttingUrl}
               className="rounded-xl border border-neutral-200 px-4 py-2.5 text-sm font-medium text-neutral-600 hover:bg-neutral-50"
             >
               취소
             </button>
             <button
               type="submit"
-              disabled={isSubmitting}
+              disabled={isSubmitting || isCuttingUrl}
               className="inline-flex items-center gap-2 rounded-xl bg-neutral-900 px-5 py-2.5 text-sm font-medium text-white hover:bg-neutral-800 disabled:opacity-60"
             >
               {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
