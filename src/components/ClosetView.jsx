@@ -93,85 +93,97 @@ export default function ClosetView({
         </div>
       ) : (
         <div className="grid grid-cols-2 gap-3.5 sm:gap-5 lg:grid-cols-4">
-          {filtered.map((item) => (
-            <article
-              key={item.id}
-              className="group relative flex flex-col overflow-hidden rounded-2xl border border-neutral-200/80 bg-white transition hover:border-neutral-300 hover:shadow-sm"
-            >
-              {/* 우측 상단 편집 + 삭제 버튼 */}
-              <div className="absolute top-2.5 right-2.5 z-20 flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    if (onEdit) onEdit(item);
-                  }}
-                  aria-label={`${item.name} 편집`}
-                  title="옷 편집"
-                  className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-neutral-200/80 bg-white/95 text-neutral-600 shadow-xs transition hover:bg-neutral-900 hover:text-white"
-                >
-                  <Pencil className="h-3.5 w-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    if (onDelete) onDelete(item.id);
-                  }}
-                  aria-label={`${item.name} 삭제`}
-                  title="옷 삭제"
-                  className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-neutral-200/80 bg-white/95 text-neutral-500 shadow-xs transition hover:bg-red-50 hover:text-red-500"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
-              </div>
+          {filtered.map((item) => {
+            const itemColors =
+              Array.isArray(item.colors) && item.colors.length > 0
+                ? item.colors
+                : [item.color].filter(Boolean);
 
-              {/* 이미지 영역 */}
-              <div className="flex aspect-square items-center justify-center bg-neutral-50/80 p-4">
-                <img
-                  src={item.imageUrl}
-                  alt={item.name}
-                  loading="lazy"
-                  className="max-h-full max-w-full object-contain transition duration-300 group-hover:scale-105"
-                />
-              </div>
+            return (
+              <article
+                key={item.id}
+                className="group relative flex flex-col overflow-hidden rounded-2xl border border-neutral-200/80 bg-white transition hover:border-neutral-300 hover:shadow-sm"
+              >
+                {/* 우측 상단 편집 + 삭제 버튼 */}
+                <div className="absolute top-2.5 right-2.5 z-20 flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (onEdit) onEdit(item);
+                    }}
+                    aria-label={`${item.name} 편집`}
+                    title="옷 편집"
+                    className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-neutral-200/80 bg-white/95 text-neutral-600 shadow-xs transition hover:bg-neutral-900 hover:text-white"
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (onDelete) onDelete(item.id);
+                    }}
+                    aria-label={`${item.name} 삭제`}
+                    title="옷 삭제"
+                    className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-neutral-200/80 bg-white/95 text-neutral-500 shadow-xs transition hover:bg-red-50 hover:text-red-500"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
 
-              {/* 정보 영역 */}
-              <div className="flex flex-1 flex-col justify-between gap-2 p-3.5">
-                <div>
-                  <div className="flex items-center gap-1.5 text-[11px] font-medium text-neutral-400">
-                    <span>{CATEGORY_LABEL[item.category]}</span>
-                    {item.brand && (
-                      <>
-                        <span>·</span>
-                        <span className="truncate text-neutral-500">
-                          {item.brand}
-                        </span>
-                      </>
-                    )}
+                {/* 이미지 영역 */}
+                <div className="flex aspect-square items-center justify-center bg-neutral-50/80 p-4">
+                  <img
+                    src={item.imageUrl}
+                    alt={item.name}
+                    loading="lazy"
+                    className="max-h-full max-w-full object-contain transition duration-300 group-hover:scale-105"
+                  />
+                </div>
+
+                {/* 정보 영역 */}
+                <div className="flex flex-1 flex-col justify-between gap-2 p-3.5">
+                  <div>
+                    <div className="flex items-center gap-1.5 text-[11px] font-medium text-neutral-400">
+                      <span>{CATEGORY_LABEL[item.category]}</span>
+                      {item.brand && (
+                        <>
+                          <span>·</span>
+                          <span className="truncate text-neutral-500">
+                            {item.brand}
+                          </span>
+                        </>
+                      )}
+                    </div>
+                    <h3 className="mt-0.5 line-clamp-1 text-sm font-semibold text-neutral-900">
+                      {item.name}
+                    </h3>
                   </div>
-                  <h3 className="mt-0.5 line-clamp-1 text-sm font-semibold text-neutral-900">
-                    {item.name}
-                  </h3>
-                </div>
 
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="inline-flex items-center gap-1 rounded-md bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-neutral-700">
-                    <span
-                      className="h-2 w-2 rounded-full border border-neutral-300"
-                      style={{
-                        backgroundColor: COLOR_SWATCHES[item.color] || '#d4d4d4',
-                      }}
-                    />
-                    {item.color}
-                  </span>
-                  <span className="rounded-md bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-neutral-600">
-                    {item.fit}
-                  </span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {itemColors.map((c) => (
+                      <span
+                        key={c}
+                        className="inline-flex items-center gap-1 rounded-md bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-neutral-700"
+                      >
+                        <span
+                          className="h-2 w-2 rounded-full border border-neutral-300"
+                          style={{
+                            backgroundColor: COLOR_SWATCHES[c] || '#d4d4d4',
+                          }}
+                        />
+                        {c}
+                      </span>
+                    ))}
+                    <span className="rounded-md bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-neutral-600">
+                      {item.fit}
+                    </span>
+                  </div>
                 </div>
-              </div>
-            </article>
-          ))}
+              </article>
+            );
+          })}
         </div>
       )}
     </section>
