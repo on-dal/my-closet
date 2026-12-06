@@ -3,6 +3,7 @@ export const CATEGORIES = [
   { id: 'outer', label: '아우터' },
   { id: 'top', label: '상의' },
   { id: 'bottom', label: '하의' },
+  { id: 'shoes', label: '신발' },
 ];
 
 export const COLORS = [
@@ -75,6 +76,22 @@ const createBottomSvg = (fill, stroke, widthType = 'wide', isShorts = false) => 
     </svg>
   `);
 };
+
+const createShoesSvg = (fill, stroke, sole = '#e5e5e5') =>
+  toSvgDataUrl(`
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 120" fill="none">
+      <!-- 왼발 -->
+      <path d="M48 26 C48 18 92 18 96 28 L104 72 C106 86 98 96 72 96 C46 96 36 86 38 72 Z" fill="${fill}" stroke="${stroke}" stroke-width="3" stroke-linejoin="round"/>
+      <path d="M38 80 Q71 92 104 80 L103 90 Q71 102 39 90 Z" fill="${sole}" stroke="${stroke}" stroke-width="2"/>
+      <line x1="58" y1="42" x2="84" y2="42" stroke="${sole}" stroke-width="2.5" stroke-linecap="round"/>
+      <line x1="56" y1="52" x2="86" y2="52" stroke="${sole}" stroke-width="2.5" stroke-linecap="round"/>
+      <!-- 오른발 -->
+      <path d="M144 28 C148 18 192 18 192 26 L202 72 C204 86 194 96 168 96 C142 96 134 86 136 72 Z" fill="${fill}" stroke="${stroke}" stroke-width="3" stroke-linejoin="round"/>
+      <path d="M136 80 Q169 92 202 80 L201 90 Q169 102 137 90 Z" fill="${sole}" stroke="${stroke}" stroke-width="2"/>
+      <line x1="156" y1="42" x2="182" y2="42" stroke="${sole}" stroke-width="2.5" stroke-linecap="round"/>
+      <line x1="154" y1="52" x2="184" y2="52" stroke="${sole}" stroke-width="2.5" stroke-linecap="round"/>
+    </svg>
+  `);
 
 export const SAMPLE_CLOTHES = [
   // ==================== 아우터 (8종) ====================
@@ -151,277 +168,4 @@ export const SAMPLE_CLOTHES = [
   {
     id: 'my-outer-8',
     brand: '코드그라피',
-    name: '라이트 그레이 바람막이',
-    category: 'outer',
-    color: '그레이',
-    fit: '와이드',
-    imageUrl: createOuterSvg('#c7cbd1', '#949aa3', '#b3b8bf'),
-    createdAt: 1700000008000,
-  },
-
-  // ==================== 상의 - 긴팔 (11종) ====================
-  {
-    id: 'my-top-1',
-    brand: '로맨틱크라운',
-    name: '스트라이프 카라 럭비 티셔츠 (네이비·아이보리)',
-    category: 'top',
-    color: '네이비',
-    fit: '와이드',
-    imageUrl: createTopSvg('#223a5e', '#15253d', true, true),
-    createdAt: 1700000009000,
-  },
-  {
-    id: 'my-top-2',
-    brand: '더블유브이프로젝트',
-    name: '오트밀 카라 맨투맨',
-    category: 'top',
-    color: '베이지',
-    fit: '와이드',
-    imageUrl: createTopSvg('#e3dac9', '#b5ab98', true, true),
-    createdAt: 1700000010000,
-  },
-  {
-    id: 'my-top-3',
-    brand: '곤니치와봉쥬르',
-    name: '씨비 너드 체크 셔츠 (베이지 빅 체크 / L)',
-    category: 'top',
-    color: '베이지',
-    fit: '와이드',
-    imageUrl: createTopSvg('#d9cab5', '#a6967e', true, true),
-    createdAt: 1700000011000,
-  },
-  {
-    id: 'my-top-4',
-    brand: '슈프림',
-    name: '베이지 옥스포드 셔츠',
-    category: 'top',
-    color: '베이지',
-    fit: '레귤러',
-    imageUrl: createTopSvg('#dfd3c0', '#ada08d', true, true),
-    createdAt: 1700000012000,
-  },
-  {
-    id: 'my-top-5',
-    brand: '디미트리블랙',
-    name: '모두의 에반온 런드리 셔츠 (그레이)',
-    category: 'top',
-    color: '그레이',
-    fit: '와이드',
-    imageUrl: createTopSvg('#9fa4ab', '#6e737a', true, true),
-    createdAt: 1700000013000,
-  },
-  {
-    id: 'my-top-6',
-    brand: '디미트리블랙',
-    name: '기본 셔츠',
-    category: 'top',
-    color: '화이트',
-    fit: '레귤러',
-    imageUrl: createTopSvg('#f5f5f5', '#cccccc', true, true),
-    createdAt: 1700000014000,
-  },
-  {
-    id: 'my-top-7',
-    brand: '',
-    name: '카키 브라운 오버핏 셔츠',
-    category: 'top',
-    color: '브라운',
-    fit: '와이드',
-    imageUrl: createTopSvg('#705d49', '#4a3d2f', true, true),
-    createdAt: 1700000015000,
-  },
-  {
-    id: 'my-top-8',
-    brand: '세미카지',
-    name: '블랙/화이트 잔단가라 롱슬리브',
-    category: 'top',
-    color: '화이트',
-    fit: '와이드',
-    imageUrl: createTopSvg('#ededed', '#404040', true, false),
-    createdAt: 1700000016000,
-  },
-  {
-    id: 'my-top-9',
-    brand: '디미트리블랙',
-    name: '차콜 헨리넥',
-    category: 'top',
-    color: '그레이',
-    fit: '레귤러',
-    imageUrl: createTopSvg('#4a4d52', '#2d2f33', true, false),
-    createdAt: 1700000017000,
-  },
-  {
-    id: 'my-top-10',
-    brand: '굿라이프웍스',
-    name: '그레이 기모 후드티',
-    category: 'top',
-    color: '그레이',
-    fit: '와이드',
-    imageUrl: createTopSvg('#a3a7ad', '#757980', true, false),
-    createdAt: 1700000018000,
-  },
-  {
-    id: 'my-top-11',
-    brand: '',
-    name: '블랙 헤비 케이블 니트',
-    category: 'top',
-    color: '블랙',
-    fit: '와이드',
-    imageUrl: createTopSvg('#242424', '#0d0d0d', true, false),
-    createdAt: 1700000019000,
-  },
-
-  // ==================== 상의 - 반팔 (5종) ====================
-  {
-    id: 'my-top-12',
-    brand: '자라(ZARA)',
-    name: '헤비웨이트 반소매 티셔츠 (다크 브라운 / XL)',
-    category: 'top',
-    color: '브라운',
-    fit: '와이드',
-    imageUrl: createTopSvg('#4f382b', '#302119', false, false),
-    createdAt: 1700000020000,
-  },
-  {
-    id: 'my-top-13',
-    brand: '필루미네이트',
-    name: '시티보이 빅 오버 솔리드 하프 셔츠',
-    category: 'top',
-    color: '베이지',
-    fit: '와이드',
-    imageUrl: createTopSvg('#d9cbb8', '#a89985', false, true),
-    createdAt: 1700000021000,
-  },
-  {
-    id: 'my-top-14',
-    brand: '세미카지',
-    name: '마린 스트라이프 반팔',
-    category: 'top',
-    color: '네이비',
-    fit: '와이드',
-    imageUrl: createTopSvg('#274066', '#162742', false, false),
-    createdAt: 1700000022000,
-  },
-  {
-    id: 'my-top-15',
-    brand: '',
-    name: '화이트 무지 반팔 티셔츠',
-    category: 'top',
-    color: '화이트',
-    fit: '레귤러',
-    imageUrl: createTopSvg('#fafafa', '#d4d4d8', false, false),
-    createdAt: 1700000023000,
-  },
-  {
-    id: 'my-top-16',
-    brand: '',
-    name: '블랙 무지 반팔 티셔츠',
-    category: 'top',
-    color: '블랙',
-    fit: '레귤러',
-    imageUrl: createTopSvg('#222222', '#0a0a0a', false, false),
-    createdAt: 1700000024000,
-  },
-
-  // ==================== 하의 (10종) ====================
-  {
-    id: 'my-bottom-1',
-    brand: 'KD',
-    name: '기모 투턱 와이드 팬츠 (Free)',
-    category: 'bottom',
-    color: '베이지',
-    fit: '와이드',
-    imageUrl: createBottomSvg('#d6c6b2', '#a89680', 'wide', false),
-    createdAt: 1700000025000,
-  },
-  {
-    id: 'my-bottom-2',
-    brand: '무신사 스탠다드',
-    name: '올리브 퍼티그 팬츠',
-    category: 'bottom',
-    color: '카키',
-    fit: '와이드',
-    imageUrl: createBottomSvg('#5a6648', '#3a422d', 'wide', false),
-    createdAt: 1700000026000,
-  },
-  {
-    id: 'my-bottom-3',
-    brand: '더블유브이프로젝트',
-    name: '코지 슬랍 데님 밴딩팬츠',
-    category: 'bottom',
-    color: '블랙',
-    fit: '와이드',
-    imageUrl: createBottomSvg('#292929', '#121212', 'wide', false),
-    createdAt: 1700000027000,
-  },
-  {
-    id: 'my-bottom-4',
-    brand: '세미카지',
-    name: '윈터 체크 팬츠 (브라운·네이비)',
-    category: 'bottom',
-    color: '브라운',
-    fit: '와이드',
-    imageUrl: createBottomSvg('#634a39', '#3d2c20', 'wide', false),
-    createdAt: 1700000028000,
-  },
-  {
-    id: 'my-bottom-5',
-    brand: '세미카지',
-    name: 'Nylon Balloon Banding Pants (다크 카키)',
-    category: 'bottom',
-    color: '카키',
-    fit: '와이드',
-    imageUrl: createBottomSvg('#475240', '#2b3327', 'wide', false),
-    createdAt: 1700000029000,
-  },
-  {
-    id: 'my-bottom-6',
-    brand: 'RZ',
-    name: 'Patch Banding Balloon Pants',
-    category: 'bottom',
-    color: '베이지',
-    fit: '와이드',
-    imageUrl: createBottomSvg('#d4c3aa', '#a19077', 'wide', false),
-    createdAt: 1700000030000,
-  },
-  {
-    id: 'my-bottom-7',
-    brand: '굿라이프웍스',
-    name: '벌룬 팬츠',
-    category: 'bottom',
-    color: '블랙',
-    fit: '와이드',
-    imageUrl: createBottomSvg('#262626', '#0f0f0f', 'wide', false),
-    createdAt: 1700000031000,
-  },
-  {
-    id: 'my-bottom-8',
-    brand: '',
-    name: '블랙 와이드 슬랙스',
-    category: 'bottom',
-    color: '블랙',
-    fit: '와이드',
-    imageUrl: createBottomSvg('#1f1f1f', '#0a0a0a', 'wide', false),
-    createdAt: 1700000032000,
-  },
-  {
-    id: 'my-bottom-9',
-    brand: '세미카지',
-    name: 'OI City Boy Bermuda Pants',
-    category: 'bottom',
-    color: '베이지',
-    fit: '와이드',
-    imageUrl: createBottomSvg('#d8c8b4', '#a69681', 'wide', true),
-    createdAt: 1700000033000,
-  },
-  {
-    id: 'my-bottom-10',
-    brand: '세미카지',
-    name: 'Side Tuck Happo Sweat Bermuda Pants',
-    category: 'bottom',
-    color: '그레이',
-    fit: '와이드',
-    imageUrl: createBottomSvg('#9ea2a8', '#70747a', 'wide', true),
-    createdAt: 1700000034000,
-  },
-];
+    name: '라이트 그레이 바람
