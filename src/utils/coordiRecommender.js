@@ -1,8 +1,10 @@
-const NEUTRAL_COLORS = new Set(['블랙', '화이트', '그레이']);
-const EARTH_TONES = new Set(['카키', '브라운', '베이지']);
+const NEUTRAL_COLORS = new Set(['블랙', '화이트', '아이보리', '오트밀', '그레이']);
+const EARTH_TONES = new Set(['카키', '브라운', '베이지', '오트밀', '아이보리']);
 
 const COLOR_PAIR_RULES = {
   '네이비|베이지': { score: 34, label: '네이비와 베이지의 클래식한 어스톤 조합' },
+  '네이비|아이보리': { score: 34, label: '네이비와 아이보리의 부드러운 시티보이 조합' },
+  '네이비|오트밀': { score: 33, label: '네이비와 오트밀의 차분한 뉴트럴 매치' },
   '네이비|그레이': { score: 30, label: '네이비와 그레이의 차분한 도시적 조합' },
   '네이비|화이트': { score: 31, label: '네이비와 화이트의 청량한 대비' },
   '네이비|블랙': { score: 22, label: '딥 톤으로 이어지는 미니멀 다크 룩' },
@@ -10,7 +12,15 @@ const COLOR_PAIR_RULES = {
   '화이트|데님': { score: 34, label: '화이트와 데님의 실패 없는 클래식 조합' },
   '화이트|베이지': { score: 32, label: '화이트와 베이지의 부드러운 라이트 톤' },
   '화이트|블랙': { score: 33, label: '화이트와 블랙의 선명한 모노톤 대비' },
-  '화이트|카키': { score: 30, label: '화이트 상의와 카키 하의의 산뜻한 밀리터리 톤' },
+  '화이트|카키': { score: 30, label: '화이트와 카키의 산뜻한 밀리터리 톤' },
+  '아이보리|카키': { score: 34, label: '아이보리와 카키의 따뜻한 아메카지 조합' },
+  '아이보리|브라운': { score: 34, label: '아이보리와 브라운의 포근한 가을 딥 조합' },
+  '아이보리|데님': { score: 33, label: '아이보리와 데님의 내추럴 캐주얼 매치' },
+  '아이보리|블랙': { score: 32, label: '아이보리와 블랙의 부드러운 모노톤 대비' },
+  '오트밀|카키': { score: 33, label: '오트밀과 카키의 안정적인 어스톤 밸런스' },
+  '오트밀|브라운': { score: 34, label: '오트밀과 브라운의 따뜻한 톤온톤 조합' },
+  '오트밀|블랙': { score: 32, label: '오트밀을 깔끔하게 잡아주는 블랙 매치' },
+  '오트밀|데님': { score: 32, label: '오트밀과 데님의 편안한 데일리 조합' },
   '그레이|블랙': { score: 32, label: '그레이와 블랙의 안정적인 모노톤 조합' },
   '그레이|데님': { score: 31, label: '그레이와 데님의 편안한 데일리 조합' },
   '그레이|베이지': { score: 26, label: '그레이와 베이지의 차분한 뉴트럴 매치' },
@@ -27,6 +37,12 @@ const COLOR_PAIR_RULES = {
   '베이지|블랙': { score: 30, label: '베이지와 블랙의 안정적인 대비' },
   '베이지|데님': { score: 29, label: '베이지와 데님의 부드러운 캐주얼 조합' },
 };
+
+function getItemColors(item) {
+  if (!item) return [];
+  if (Array.isArray(item.colors) && item.colors.length > 0) return item.colors;
+  return item.color ? [item.color] : [];
+}
 
 function evaluateColorPair(colorA, colorB) {
   if (!colorA || !colorB) return { score: 15, label: '' };
@@ -65,6 +81,17 @@ function evaluateColorPair(colorA, colorB) {
   return { score: 18, label: `${colorA}·${colorB}의 개성 있는 컬러 믹스` };
 }
 
+function evaluateBestMultiColor(colorsA, colorsB) {
+  let best = { score: 15, label: '' };
+  for (const a of colorsA) {
+    for (const b of colorsB) {
+      const res = evaluateColorPair(a, b);
+      if (res.score > best.score) best = res;
+    }
+  }
+  return best;
+}
+
 function evaluateFitBalance(upperFit, bottomFit) {
   if (!upperFit || !bottomFit) return { score: 10, note: '' };
 
@@ -93,46 +120,41 @@ function evaluateFitBalance(upperFit, bottomFit) {
   return { score: 14, note: '깔끔하게 떨어지는 기본 핏 조합' };
 }
 
-/**
- * 선택된 아우터(선택 사항)와 상의에 가장 잘 어울리는 하의를 점수 순으로 반환합니다.
- * @returns {Array<{ item: object, score: number, reason: string }>}
- */
 export function recommendBottoms({ outer, top, bottoms }) {
   if (!Array.isArray(bottoms) || bottoms.length === 0) {
     return [];
   }
 
+  const topColors = getItemColors(top);
+  const outerColors = getItemColors(outer);
+
   const ranked = bottoms.map((bottom) => {
     let totalScore = 0;
     let primaryColorReason = '';
+    const bottomColors = getItemColors(bottom);
 
-    // 1) 상의-하의 색상 조화 (핵심 가중치)
-    if (top) {
-      const topColorEval = evaluateColorPair(top.color, bottom.color);
-      totalScore += topColorEval.score * 1.2;
-      primaryColorReason = topColorEval.label;
+    if (topColors.length > 0) {
+      const topEval = evaluateBestMultiColor(topColors, bottomColors);
+      totalScore += topEval.score * 1.2;
+      primaryColorReason = topEval.label;
     }
 
-    // 2) 아우터-하의 색상 조화 (아우터 선택 시 반영)
-    if (outer) {
-      const outerColorEval = evaluateColorPair(outer.color, bottom.color);
-      totalScore += outerColorEval.score * 0.9;
+    if (outerColors.length > 0) {
+      const outerEval = evaluateBestMultiColor(outerColors, bottomColors);
+      totalScore += outerEval.score * 0.9;
 
-      // 아우터와 하의가 같은 색(예: 블랙 블레이저 + 블랙 슬랙스)일 때 셋업 느낌 가산
-      if (outer.color === bottom.color && outer.color === '블랙') {
+      if (outerColors.includes('블랙') && bottomColors.includes('블랙')) {
         totalScore += 6;
-        primaryColorReason = `${outer.color} 아우터와 통일감을 주는 셋업 무드`;
-      } else if (!top) {
-        primaryColorReason = outerColorEval.label;
+        primaryColorReason = '블랙 아우터와 통일감을 주는 셋업 무드';
+      } else if (topColors.length === 0) {
+        primaryColorReason = outerEval.label;
       }
     }
 
-    // 3) 핏 밸런스 (아우터가 있으면 아우터 핏 우선, 없으면 상의 핏 기준)
     const refUpper = outer || top;
     const fitEval = evaluateFitBalance(refUpper?.fit, bottom.fit);
     totalScore += fitEval.score;
 
-    // 4) 한 줄 추천 이유 조합
     const reason = primaryColorReason
       ? `${primaryColorReason} · ${fitEval.note}`
       : fitEval.note || '기본 데일리 코디에 무난하게 어울리는 하의';
