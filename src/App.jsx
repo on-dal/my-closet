@@ -10,10 +10,11 @@ import {
 } from './utils/storage';
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState('closet'); // 'closet' | 'coordi'
+  const [activeTab, setActiveTab] = useState('closet');
   const [clothes, setClothes] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingItem, setEditingItem] = useState(null);
   const [toast, setToast] = useState('');
 
   useEffect(() => {
@@ -36,15 +37,42 @@ export default function App() {
     }, 3200);
   };
 
-  const handleAddClothes = async (newItem, statusNote) => {
-    const updated = [newItem, ...clothes];
+  const handleOpenAddModal = () => {
+    setEditingItem(null);
+    setIsModalOpen(true);
+  };
+
+  const handleOpenEditModal = (item) => {
+    setEditingItem(item);
+    setIsModalOpen(true);
+  };
+
+  const handleCloseModal = () => {
+    setIsModalOpen(false);
+    setEditingItem(null);
+  };
+
+  const handleSaveClothes = async (savedItem, isEdit, statusNote) => {
+    const updated = isEdit
+      ? clothes.map((item) => (item.id === savedItem.id ? savedItem : item))
+      : [savedItem, ...clothes];
+
     setClothes(updated);
     await saveClothes(updated);
-    showToast(
-      statusNote
-        ? `'${newItem.name}' 저장 완료 · ${statusNote}`
-        : `'${newItem.name}' 아이템이 옷장에 추가되었습니다.`
-    );
+
+    const displayName = savedItem.brand
+      ? `[${savedItem.brand}] ${savedItem.name}`
+      : savedItem.name;
+
+    if (isEdit) {
+      showToast(`'${displayName}' 정보를 수정했습니다.`);
+    } else {
+      showToast(
+        statusNote
+          ? `'${displayName}' 저장 완료 · ${statusNote}`
+          : `'${displayName}' (${savedItem.color}·${savedItem.fit}) 추가됨`
+      );
+    }
   };
 
   const handleDeleteClothes = async (id) => {
@@ -65,7 +93,7 @@ export default function App() {
       <Navbar
         activeTab={activeTab}
         onTabChange={setActiveTab}
-        onOpenAddModal={() => setIsAddModalOpen(true)}
+        onOpenAddModal={handleOpenAddModal}
       />
 
       <main className="mx-auto max-w-6xl px-4 pt-6 sm:px-6">
@@ -76,8 +104,9 @@ export default function App() {
         ) : activeTab === 'closet' ? (
           <ClosetView
             clothes={clothes}
+            onEdit={handleOpenEditModal}
             onDelete={handleDeleteClothes}
-            onOpenAddModal={() => setIsAddModalOpen(true)}
+            onOpenAddModal={handleOpenAddModal}
             onResetSamples={handleResetSamples}
           />
         ) : (
@@ -86,12 +115,12 @@ export default function App() {
       </main>
 
       <AddClothesModal
-        isOpen={isAddModalOpen}
-        onClose={() => setIsAddModalOpen(false)}
-        onAdd={handleAddClothes}
+        isOpen={isModalOpen}
+        onClose={handleCloseModal}
+        onSave={handleSaveClothes}
+        editingItem={editingItem}
       />
 
-      {/* 하단 알림 토스트 */}
       {toast && (
         <div className="fixed bottom-20 left-1/2 z-50 -translate-x-1/2 rounded-full bg-neutral-900 px-4 py-2.5 text-xs font-medium text-white shadow-lg md:bottom-6">
           {toast}
