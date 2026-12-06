@@ -4,7 +4,6 @@ import {
   Upload,
   Link as LinkIcon,
   Sparkles,
-  Key,
   Loader2,
   Image as ImageIcon,
   Wand2,
@@ -15,7 +14,6 @@ import {
   removeBackground,
   analyzeClothingAttributes,
 } from '../utils/imageProcessor';
-import { getRemoveBgApiKey, setRemoveBgApiKey } from '../utils/storage';
 
 export default function AddClothesModal({
   isOpen,
@@ -30,7 +28,6 @@ export default function AddClothesModal({
   const [name, setName] = useState('');
   const [category, setCategory] = useState('top');
 
-  // 다중 색상 배열 상태
   const [selectedColors, setSelectedColors] = useState(['블랙']);
   const [autoFit, setAutoFit] = useState('레귤러');
   const [isAnalyzing, setIsAnalyzing] = useState(false);
@@ -40,9 +37,9 @@ export default function AddClothesModal({
   const [uploadedDataUrl, setUploadedDataUrl] = useState('');
   const [isDragging, setIsDragging] = useState(false);
 
-  const [apiKey, setApiKey] = useState(() => getRemoveBgApiKey());
-  const [showKeyInput, setShowKeyInput] = useState(false);
+  // 브라우저 무료 AI 누끼 옵션
   const [useRemoveBg, setUseRemoveBg] = useState(true);
+  const [bgProgress, setBgProgress] = useState(0);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -52,6 +49,7 @@ export default function AddClothesModal({
   useEffect(() => {
     if (!isOpen) return;
     setErrorMsg('');
+    setBgProgress(0);
     if (editingItem) {
       setBrand(editingItem.brand || '');
       setName(editingItem.name || '');
@@ -125,7 +123,6 @@ export default function AddClothesModal({
 
   if (!isOpen) return null;
 
-  // 다중 색상 토글 (최소 1개는 유지)
   const handleToggleColor = (c) => {
     setSelectedColors((prev) => {
       if (prev.includes(c)) {
@@ -157,11 +154,6 @@ export default function AddClothesModal({
     handleFileProcess(file);
   };
 
-  const handleApiKeyChange = (val) => {
-    setApiKey(val);
-    setRemoveBgApiKey(val);
-  };
-
   const handleSubmit = async (e) => {
     e.preventDefault();
     setErrorMsg('');
@@ -180,13 +172,18 @@ export default function AddClothesModal({
     }
 
     setIsSubmitting(true);
+    setBgProgress(0);
     try {
       let finalImageUrl = previewUrl;
       let statusNote = '';
 
       const imageChanged = !isEditMode || previewUrl !== editingItem.imageUrl;
-      if (imageChanged && useRemoveBg && apiKey.trim()) {
-        const result = await removeBackground(previewUrl, apiKey);
+      const isSvgSample = previewUrl.startsWith('data:image/svg+xml');
+
+      if (imageChanged && useRemoveBg && !isSvgSample) {
+        const result = await removeBackground(previewUrl, (pct) => {
+          setBgProgress(pct);
+        });
         finalImageUrl = result.imageUrl;
         statusNote = result.reason;
       }
@@ -228,6 +225,7 @@ export default function AddClothesModal({
       setErrorMsg(err.message || '저장에 실패했습니다.');
     } finally {
       setIsSubmitting(false);
+      setBgProgress(0);
     }
   };
 
@@ -247,44 +245,21 @@ export default function AddClothesModal({
           </button>
         </div>
 
-        {/* remove.bg API 키 설정 영역 */}
+        {/* 브라우저 무료 AI 누끼 토글 */}
         <div className="mb-4 rounded-2xl border border-neutral-200 bg-neutral-50 p-3">
-          <div className="flex items-center justify-between gap-2">
-            <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-neutral-700">
-              <input
-                type="checkbox"
-                checked={useRemoveBg}
-                onChange={(e) => setUseRemoveBg(e.target.checked)}
-                className="h-4 w-4 rounded border-neutral-300 accent-neutral-900"
-              />
-              <Sparkles className="h-3.5 w-3.5 text-neutral-600" />
-              <span>배경 제거(remove.bg) 자동 적용</span>
-            </label>
-
-            <button
-              type="button"
-              onClick={() => setShowKeyInput((prev) => !prev)}
-              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium text-neutral-600 hover:bg-neutral-200/60"
-            >
-              <Key className="h-3 w-3" />
-              <span>{apiKey ? 'API 키 설정됨' : 'API 키 입력'}</span>
-            </button>
-          </div>
-
-          {showKeyInput && (
-            <div className="mt-2.5 space-y-1.5">
-              <input
-                type="password"
-                value={apiKey}
-                onChange={(e) => handleApiKeyChange(e.target.value)}
-                placeholder="remove.bg API 키 입력 (브라우저 localStorage에 저장)"
-                className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-800 outline-none focus:border-neutral-900"
-              />
-              <p className="text-[11px] text-neutral-500">
-                키가 비어 있거나 호출에 실패해도 에러 없이 원본 이미지로 저장됩니다.
-              </p>
-            </div>
-          )}
+          <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-neutral-800">
+            <input
+              type="checkbox"
+              checked={useRemoveBg}
+              onChange={(e) => setUseRemoveBg(e.target.checked)}
+              className="h-4 w-4 rounded border-neutral-300 accent-neutral-900"
+            />
+            <Sparkles className="h-3.5 w-3.5 text-indigo-600" />
+            <span>무료 AI 배경 제거(누끼) 자동 적용</span>
+          </label>
+          <p className="mt-1 pl-6 text-[11px] text-neutral-500">
+            API 키 없이 브라우저에서 무료로 처리됩니다. (최초 1회 모델 로딩에 10~20초 소요, 이미 누끼 딴 사진은 체크 해제)
+          </p>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -563,7 +538,9 @@ export default function AddClothesModal({
             >
               {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
               {isSubmitting
-                ? '처리 중...'
+                ? bgProgress > 0
+                  ? `AI 배경 제거 중 (${bgProgress}%)...`
+                  : '처리 중...'
                 : isEditMode
                   ? '수정 완료'
                   : '옷장에 저장'}
