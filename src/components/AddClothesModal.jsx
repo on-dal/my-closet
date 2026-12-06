@@ -8,8 +8,16 @@ import {
   Image as ImageIcon,
   Wand2,
   Scissors,
+  Plus,
+  RotateCcw,
 } from 'lucide-react';
-import { COLORS, FITS, COLOR_SWATCHES } from '../data/sampleClothes';
+import {
+  FITS,
+  COLOR_SWATCHES,
+  DEFAULT_COLOR_PALETTE,
+  loadColorPalette,
+  saveColorPalette,
+} from '../data/sampleClothes';
 import {
   resizeImageFile,
   removeBackground,
@@ -28,6 +36,10 @@ export default function AddClothesModal({
   const [brand, setBrand] = useState('');
   const [name, setName] = useState('');
   const [category, setCategory] = useState('top');
+
+  const [colorPalette, setColorPalette] = useState(() => loadColorPalette());
+  const [newColorName, setNewColorName] = useState('');
+  const [newColorHex, setNewColorHex] = useState('#4b5563');
 
   const [selectedColors, setSelectedColors] = useState(['블랙']);
   const [autoFit, setAutoFit] = useState('레귤러');
@@ -51,6 +63,8 @@ export default function AddClothesModal({
 
   useEffect(() => {
     if (!isOpen) return;
+    setColorPalette(loadColorPalette());
+    setNewColorName('');
     setErrorMsg('');
     setBgProgress(0);
     setIsCuttingUrl(false);
@@ -136,6 +150,45 @@ export default function AddClothesModal({
       }
       return [...prev, c];
     });
+  };
+
+  const handleAddPaletteColor = () => {
+    const trimmed = newColorName.trim();
+    if (!trimmed) return;
+
+    const exists = colorPalette.some((c) => c.name === trimmed);
+    const nextPalette = exists
+      ? colorPalette.map((c) =>
+          c.name === trimmed ? { name: trimmed, hex: newColorHex } : c
+        )
+      : [...colorPalette, { name: trimmed, hex: newColorHex }];
+
+    setColorPalette(nextPalette);
+    saveColorPalette(nextPalette);
+    setSelectedColors((prev) =>
+      prev.includes(trimmed) ? prev : [...prev, trimmed]
+    );
+    setNewColorName('');
+  };
+
+  const handleDeletePaletteColor = (e, targetName) => {
+    e.stopPropagation();
+    if (colorPalette.length <= 1) return;
+
+    const nextPalette = colorPalette.filter((c) => c.name !== targetName);
+    setColorPalette(nextPalette);
+    saveColorPalette(nextPalette);
+
+    setSelectedColors((prev) => {
+      const filtered = prev.filter((c) => c !== targetName);
+      return filtered.length > 0 ? filtered : [nextPalette[0].name];
+    });
+  };
+
+  const handleResetPalette = () => {
+    const defaults = [...DEFAULT_COLOR_PALETTE];
+    setColorPalette(defaults);
+    saveColorPalette(defaults);
   };
 
   const handleFileProcess = async (file) => {
@@ -260,6 +313,11 @@ export default function AddClothesModal({
       setIsSubmitting(false);
       setBgProgress(0);
     }
+  };
+
+  const getSwatchHex = (colorName) => {
+    const found = colorPalette.find((c) => c.name === colorName);
+    return found?.hex || COLOR_SWATCHES[colorName] || '#ccc';
   };
 
   return (
@@ -514,7 +572,7 @@ export default function AddClothesModal({
                 >
                   <span
                     className="h-2.5 w-2.5 rounded-full border border-neutral-300"
-                    style={{ backgroundColor: COLOR_SWATCHES[c] || '#ccc' }}
+                    style={{ backgroundColor: getSwatchHex(c) }}
                   />
                   {c}
                 </span>
@@ -527,18 +585,28 @@ export default function AddClothesModal({
             {showManualOverride && (
               <div className="mt-3 space-y-3 border-t border-neutral-200 pt-3">
                 <div>
-                  <p className="mb-1.5 text-[11px] text-neutral-500">
-                    색상 (여러 개 중복 선택 가능)
-                  </p>
+                  <div className="mb-1.5 flex items-center justify-between">
+                    <p className="text-[11px] text-neutral-500">
+                      색상 (중복 선택 · ×로 삭제 가능)
+                    </p>
+                    <button
+                      type="button"
+                      onClick={handleResetPalette}
+                      className="inline-flex items-center gap-1 text-[11px] text-neutral-400 hover:text-neutral-700"
+                    >
+                      <RotateCcw className="h-3 w-3" />
+                      기본값 복원
+                    </button>
+                  </div>
+
                   <div className="flex flex-wrap gap-1.5">
-                    {COLORS.map((c) => {
-                      const active = selectedColors.includes(c);
+                    {colorPalette.map((c) => {
+                      const active = selectedColors.includes(c.name);
                       return (
-                        <button
-                          key={c}
-                          type="button"
-                          onClick={() => handleToggleColor(c)}
-                          className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium transition ${
+                        <div
+                          key={c.name}
+                          onClick={() => handleToggleColor(c.name)}
+                          className={`inline-flex cursor-pointer items-center gap-1 rounded-full border py-1 pl-2.5 pr-1.5 text-[11px] font-medium transition ${
                             active
                               ? 'border-neutral-900 bg-neutral-900 text-white'
                               : 'border-neutral-200 bg-white text-neutral-700 hover:border-neutral-300'
@@ -546,12 +614,59 @@ export default function AddClothesModal({
                         >
                           <span
                             className="h-2 w-2 rounded-full border border-neutral-300"
-                            style={{ backgroundColor: COLOR_SWATCHES[c] }}
+                            style={{ backgroundColor: c.hex }}
                           />
-                          {c}
-                        </button>
+                          <span>{c.name}</span>
+                          {colorPalette.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={(e) => handleDeletePaletteColor(e, c.name)}
+                              title={`${c.name} 삭제`}
+                              className={`ml-0.5 rounded-full p-0.5 transition ${
+                                active
+                                  ? 'text-neutral-300 hover:bg-neutral-700 hover:text-white'
+                                  : 'text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700'
+                              }`}
+                            >
+                              <X className="h-2.5 w-2.5" />
+                            </button>
+                          )}
+                        </div>
                       );
                     })}
+                  </div>
+
+                  {/* 실시간 색상 추가 입력창 */}
+                  <div className="mt-2.5 flex items-center gap-1.5">
+                    <input
+                      type="color"
+                      value={newColorHex}
+                      onChange={(e) => setNewColorHex(e.target.value)}
+                      title="색상 선택"
+                      className="h-8 w-8 shrink-0 cursor-pointer rounded-lg border border-neutral-200 bg-white p-0.5"
+                    />
+                    <input
+                      type="text"
+                      value={newColorName}
+                      onChange={(e) => setNewColorName(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleAddPaletteColor();
+                        }
+                      }}
+                      placeholder="새 색상 추가 (예: 버건디, 소라)"
+                      className="min-w-0 flex-1 rounded-lg border border-neutral-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-neutral-900"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleAddPaletteColor}
+                      disabled={!newColorName.trim()}
+                      className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-neutral-900 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-neutral-800 disabled:opacity-40"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      추가
+                    </button>
                   </div>
                 </div>
 
