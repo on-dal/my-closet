@@ -3,6 +3,7 @@ export const CATEGORIES = [
   { id: 'outer', label: '아우터' },
   { id: 'top', label: '상의' },
   { id: 'bottom', label: '하의' },
+  { id: 'shoes', label: '신발' },
 ];
 
 export const COLORS = [
@@ -75,6 +76,22 @@ const createBottomSvg = (fill, stroke, widthType = 'wide', isShorts = false) => 
     </svg>
   `);
 };
+
+const createShoesSvg = (fill, stroke, sole = '#e5e5e5') =>
+  toSvgDataUrl(`
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 120" fill="none">
+      <!-- 왼발 -->
+      <path d="M48 26 C48 18 92 18 96 28 L104 72 C106 86 98 96 72 96 C46 96 36 86 38 72 Z" fill="${fill}" stroke="${stroke}" stroke-width="3" stroke-linejoin="round"/>
+      <path d="M38 80 Q71 92 104 80 L103 90 Q71 102 39 90 Z" fill="${sole}" stroke="${stroke}" stroke-width="2"/>
+      <line x1="58" y1="42" x2="84" y2="42" stroke="${sole}" stroke-width="2.5" stroke-linecap="round"/>
+      <line x1="56" y1="52" x2="86" y2="52" stroke="${sole}" stroke-width="2.5" stroke-linecap="round"/>
+      <!-- 오른발 -->
+      <path d="M144 28 C148 18 192 18 192 26 L202 72 C204 86 194 96 168 96 C142 96 134 86 136 72 Z" fill="${fill}" stroke="${stroke}" stroke-width="3" stroke-linejoin="round"/>
+      <path d="M136 80 Q169 92 202 80 L201 90 Q169 102 137 90 Z" fill="${sole}" stroke="${stroke}" stroke-width="2"/>
+      <line x1="156" y1="42" x2="182" y2="42" stroke="${sole}" stroke-width="2.5" stroke-linecap="round"/>
+      <line x1="154" y1="52" x2="184" y2="52" stroke="${sole}" stroke-width="2.5" stroke-linecap="round"/>
+    </svg>
+  `);
 
 export const SAMPLE_CLOTHES = [
   // ==================== 아우터 (8종) ====================
@@ -423,5 +440,87 @@ export const SAMPLE_CLOTHES = [
     fit: '와이드',
     imageUrl: createBottomSvg('#9ea2a8', '#70747a', 'wide', true),
     createdAt: 1700000034000,
+  },
+
+  // ==================== 신발 (8종) ====================
+  {
+    id: 'my-shoes-1',
+    brand: '노르딕',
+    name: '양털 어그 슬리퍼 (44)',
+    category: 'shoes',
+    color: '브라운',
+    fit: '레귤러',
+    imageUrl: createShoesSvg('#9c6e44', '#694627', '#e8dcc8'),
+    createdAt: 1700000035000,
+  },
+  {
+    id: 'my-shoes-2',
+    brand: '뉴발란스',
+    name: '2002RC 다크 그레이 (270)',
+    category: 'shoes',
+    color: '그레이',
+    fit: '레귤러',
+    imageUrl: createShoesSvg('#5c6066', '#33363b', '#d9d9d9'),
+    createdAt: 1700000036000,
+  },
+  {
+    id: 'my-shoes-3',
+    brand: '조셉트',
+    name: '모건 블랙 로퍼 (275)',
+    category: 'shoes',
+    color: '블랙',
+    fit: '레귤러',
+    imageUrl: createShoesSvg('#1c1c1c', '#050505', '#2e2e2e'),
+    createdAt: 1700000037000,
+  },
+  {
+    id: 'my-shoes-4',
+    brand: '나이키',
+    name: '에어포스 1 된장 (265)',
+    category: 'shoes',
+    color: '브라운',
+    fit: '레귤러',
+    imageUrl: createShoesSvg('#b58246', '#7a5223', '#a67438'),
+    createdAt: 1700000038000,
+  },
+  {
+    id: 'my-shoes-5',
+    brand: '나이키',
+    name: 'V2K 런 메탈릭 실버',
+    category: 'shoes',
+    color: '그레이',
+    fit: '레귤러',
+    imageUrl: createShoesSvg('#c9cdd4', '#868b94', '#f2f2f2'),
+    createdAt: 1700000039000,
+  },
+  {
+    id: 'my-shoes-6',
+    brand: '스탠다드',
+    name: '독일군 스니커즈',
+    category: 'shoes',
+    color: '베이지',
+    fit: '레귤러',
+    imageUrl: createShoesSvg('#e3d9c8', '#ada290', '#b89468'),
+    createdAt: 1700000040000,
+  },
+  {
+    id: 'my-shoes-7',
+    brand: '차코(Chaco)',
+    name: '샌들',
+    category: 'shoes',
+    color: '블랙',
+    fit: '레귤러',
+    imageUrl: createShoesSvg('#2e2e2e', '#111111', '#454545'),
+    createdAt: 1700000041000,
+  },
+  {
+    id: 'my-shoes-8',
+    brand: '',
+    name: '기내 및 숙소용 여행 슬리퍼',
+    category: 'shoes',
+    color: '블랙',
+    fit: '레귤러',
+    imageUrl: createShoesSvg('#3a3a3a', '#1c1c1c', '#525252'),
+    createdAt: 1700000042000,
   },
 ];
