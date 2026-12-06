@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import {
   X,
   Upload,
@@ -7,17 +7,34 @@ import {
   Key,
   Loader2,
   Image as ImageIcon,
+  Wand2,
 } from 'lucide-react';
 import { COLORS, FITS, COLOR_SWATCHES } from '../data/sampleClothes';
-import { resizeImageFile, removeBackground } from '../utils/imageProcessor';
+import {
+  resizeImageFile,
+  removeBackground,
+  analyzeClothingAttributes,
+} from '../utils/imageProcessor';
 import { getRemoveBgApiKey, setRemoveBgApiKey } from '../utils/storage';
 
-export default function AddClothesModal({ isOpen, onClose, onAdd }) {
-  const [inputMode, setInputMode] = useState('upload'); // 'upload' | 'url'
+export default function AddClothesModal({
+  isOpen,
+  onClose,
+  onSave,
+  editingItem = null,
+}) {
+  const isEditMode = Boolean(editingItem);
+
+  const [inputMode, setInputMode] = useState('upload');
+  const [brand, setBrand] = useState('');
   const [name, setName] = useState('');
   const [category, setCategory] = useState('top');
-  const [color, setColor] = useState('블랙');
-  const [fit, setFit] = useState('레귤러');
+
+  // 자동 판단된 색상 & 핏 (수정 모드에서만 수동 변경 토글 가능)
+  const [autoColor, setAutoColor] = useState('블랙');
+  const [autoFit, setAutoFit] = useState('레귤러');
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [showManualOverride, setShowManualOverride] = useState(false);
 
   const [imageUrlInput, setImageUrlInput] = useState('');
   const [uploadedDataUrl, setUploadedDataUrl] = useState('');
@@ -32,10 +49,70 @@ export default function AddClothesModal({ isOpen, onClose, onAdd }) {
 
   const fileInputRef = useRef(null);
 
-  if (!isOpen) return null;
+  // 모달이 열릴 때 등록 모드 / 편집 모드 초기값 세팅
+  useEffect(() => {
+    if (!isOpen) return;
+    setErrorMsg('');
+    if (editingItem) {
+      setBrand(editingItem.brand || '');
+      setName(editingItem.name || '');
+      setCategory(editingItem.category || 'top');
+      setAutoColor(editingItem.color || '블랙');
+      setAutoFit(editingItem.fit || '레귤러');
+      setShowManualOverride(false);
+
+      if (editingItem.imageUrl?.startsWith('data:')) {
+        setInputMode('upload');
+        setUploadedDataUrl(editingItem.imageUrl);
+        setImageUrlInput('');
+      } else {
+        setInputMode('url');
+        setImageUrlInput(editingItem.imageUrl || '');
+        setUploadedDataUrl('');
+      }
+    } else {
+      setInputMode('upload');
+      setBrand('');
+      setName('');
+      setCategory('top');
+      setAutoColor('블랙');
+      setAutoFit('레귤러');
+      setShowManualOverride(false);
+      setImageUrlInput('');
+      setUploadedDataUrl('');
+    }
+  }, [isOpen, editingItem]);
 
   const previewUrl =
     inputMode === 'upload' ? uploadedDataUrl : imageUrlInput.trim();
+
+  // 사진이나 이름/카테고리가 바뀌면 자동으로 색상·핏 판단 (수동 수정 모드가 아닐 때)
+  useEffect(() => {
+    if (!isOpen || showManualOverride) return;
+    if (!previewUrl && !name.trim()) return;
+
+    let cancelled = false;
+    setIsAnalyzing(true);
+    const timer = setTimeout(async () => {
+      const result = await analyzeClothingAttributes({
+        imageUrl: previewUrl,
+        name,
+        category,
+      });
+      if (!cancelled) {
+        setAutoColor(result.color);
+        setAutoFit(result.fit);
+        setIsAnalyzing(false);
+      }
+    }, 250);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [isOpen, previewUrl, name, category, showManualOverride]);
+
+  if (!isOpen) return null;
 
   const handleFileProcess = async (file) => {
     if (!file) return;
@@ -64,22 +141,12 @@ export default function AddClothesModal({ isOpen, onClose, onAdd }) {
     setRemoveBgApiKey(val);
   };
 
-  const resetForm = () => {
-    setName('');
-    setCategory('top');
-    setColor('블랙');
-    setFit('레귤러');
-    setImageUrlInput('');
-    setUploadedDataUrl('');
-    setErrorMsg('');
-  };
-
   const handleSubmit = async (e) => {
     e.preventDefault();
     setErrorMsg('');
 
     if (!name.trim()) {
-      setErrorMsg('옷 이름을 입력해 주세요.');
+      setErrorMsg('아이템 이름을 입력해 주세요.');
       return;
     }
     if (!previewUrl) {
@@ -96,27 +163,43 @@ export default function AddClothesModal({ isOpen, onClose, onAdd }) {
       let finalImageUrl = previewUrl;
       let statusNote = '';
 
-      if (useRemoveBg && apiKey.trim()) {
+      // 새로 등록하거나 사진이 바뀐 경우에만 remove.bg 적용
+      const imageChanged = !isEditMode || previewUrl !== editingItem.imageUrl;
+      if (imageChanged && useRemoveBg && apiKey.trim()) {
         const result = await removeBackground(previewUrl, apiKey);
         finalImageUrl = result.imageUrl;
         statusNote = result.reason;
       }
 
-      const newItem = {
-        id:
-          typeof crypto !== 'undefined' && crypto.randomUUID
+      // 저장 직전 자동 분석 최종 확정 (수동 수정 안 했을 때)
+      let finalColor = autoColor;
+      let finalFit = autoFit;
+      if (!showManualOverride) {
+        const analyzed = await analyzeClothingAttributes({
+          imageUrl: finalImageUrl,
+          name: name.trim(),
+          category,
+        });
+        finalColor = analyzed.color;
+        finalFit = analyzed.fit;
+      }
+
+      const itemPayload = {
+        id: isEditMode
+          ? editingItem.id
+          : typeof crypto !== 'undefined' && crypto.randomUUID
             ? crypto.randomUUID()
             : `item-${Date.now()}`,
+        brand: brand.trim(),
         name: name.trim(),
         category,
-        color,
-        fit,
+        color: finalColor,
+        fit: finalFit,
         imageUrl: finalImageUrl,
-        createdAt: Date.now(),
+        createdAt: isEditMode ? editingItem.createdAt : Date.now(),
       };
 
-      await onAdd(newItem, statusNote);
-      resetForm();
+      await onSave(itemPayload, isEditMode, statusNote);
       onClose();
     } catch (err) {
       setErrorMsg(err.message || '저장에 실패했습니다.');
@@ -130,7 +213,9 @@ export default function AddClothesModal({ isOpen, onClose, onAdd }) {
       <div className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-white p-5 shadow-xl sm:rounded-3xl sm:p-6">
         {/* 모달 헤더 */}
         <div className="flex items-center justify-between pb-4">
-          <h2 className="text-lg font-semibold text-neutral-900">새 옷 등록</h2>
+          <h2 className="text-lg font-semibold text-neutral-900">
+            {isEditMode ? '옷 정보 수정' : '새 옷 등록'}
+          </h2>
           <button
             type="button"
             onClick={onClose}
@@ -276,90 +361,148 @@ export default function AddClothesModal({ isOpen, onClose, onAdd }) {
                 ) : (
                   <div className="flex flex-col items-center gap-1 text-neutral-400">
                     <ImageIcon className="h-6 w-6" />
-                    <span className="text-xs">이미지 링크를 입력하면 미리보기가 표시됩니다</span>
+                    <span className="text-xs">
+                      이미지 링크를 입력하면 미리보기가 표시됩니다
+                    </span>
                   </div>
                 )}
               </div>
             </div>
           )}
 
-          {/* 옷 이름 */}
-          <div>
-            <label className="mb-1.5 block text-xs font-medium text-neutral-700">
-              아이템 이름
-            </label>
-            <input
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="예: 차콜 오버핏 자켓, 화이트 반팔티"
-              className="w-full rounded-xl border border-neutral-200 px-3.5 py-2.5 text-sm outline-none focus:border-neutral-900"
-            />
-          </div>
-
-          {/* 카테고리 & 핏 */}
-          <div className="grid grid-cols-2 gap-3">
+          {/* 브랜드 & 아이템 이름 분리 입력 */}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label className="mb-1.5 block text-xs font-medium text-neutral-700">
-                카테고리
+                브랜드 <span className="text-neutral-400">(선택)</span>
               </label>
-              <select
-                value={category}
-                onChange={(e) => setCategory(e.target.value)}
-                className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-neutral-900"
-              >
-                <option value="outer">아우터</option>
-                <option value="top">상의</option>
-                <option value="bottom">하의</option>
-              </select>
+              <input
+                type="text"
+                value={brand}
+                onChange={(e) => setBrand(e.target.value)}
+                placeholder="예: 무신사 스탠다드, 칼하트"
+                className="w-full rounded-xl border border-neutral-200 px-3.5 py-2.5 text-sm outline-none focus:border-neutral-900"
+              />
             </div>
 
             <div>
               <label className="mb-1.5 block text-xs font-medium text-neutral-700">
-                핏
+                아이템 이름 <span className="text-red-500">*</span>
               </label>
-              <select
-                value={fit}
-                onChange={(e) => setFit(e.target.value)}
-                className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-neutral-900"
-              >
-                {FITS.map((f) => (
-                  <option key={f} value={f}>
-                    {f}
-                  </option>
-                ))}
-              </select>
+              <input
+                type="text"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="예: 와이드 치노 팬츠, 옥스포드 셔츠"
+                className="w-full rounded-xl border border-neutral-200 px-3.5 py-2.5 text-sm outline-none focus:border-neutral-900"
+              />
             </div>
           </div>
 
-          {/* 색상 선택 */}
+          {/* 카테고리 선택 */}
           <div>
             <label className="mb-1.5 block text-xs font-medium text-neutral-700">
-              색상
+              카테고리
             </label>
-            <div className="flex flex-wrap gap-2">
-              {COLORS.map((c) => {
-                const isSelected = color === c;
-                return (
-                  <button
-                    key={c}
-                    type="button"
-                    onClick={() => setColor(c)}
-                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition ${
-                      isSelected
-                        ? 'border-neutral-900 bg-neutral-900 text-white'
-                        : 'border-neutral-200 bg-white text-neutral-700 hover:border-neutral-300'
-                    }`}
-                  >
-                    <span
-                      className="h-2.5 w-2.5 rounded-full border border-neutral-300"
-                      style={{ backgroundColor: COLOR_SWATCHES[c] }}
-                    />
-                    {c}
-                  </button>
-                );
-              })}
+            <div className="grid grid-cols-3 gap-2">
+              {[
+                { id: 'outer', label: '아우터' },
+                { id: 'top', label: '상의' },
+                { id: 'bottom', label: '하의' },
+              ].map((cat) => (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => setCategory(cat.id)}
+                  className={`rounded-xl border py-2 text-xs font-medium transition ${
+                    category === cat.id
+                      ? 'border-neutral-900 bg-neutral-900 text-white'
+                      : 'border-neutral-200 bg-white text-neutral-600 hover:border-neutral-300'
+                  }`}
+                >
+                  {cat.label}
+                </button>
+              ))}
             </div>
+          </div>
+
+          {/* 색상·핏 자동 판단 결과 배지 */}
+          <div className="rounded-2xl border border-neutral-200 bg-neutral-50/80 p-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-xs font-medium text-neutral-700">
+                <Wand2 className="h-3.5 w-3.5 text-indigo-600" />
+                <span>
+                  {isAnalyzing
+                    ? '사진·이름에서 색상과 핏 분석 중...'
+                    : '색상 · 핏 자동 판단 결과'}
+                </span>
+              </div>
+
+              {isEditMode && (
+                <button
+                  type="button"
+                  onClick={() => setShowManualOverride((prev) => !prev)}
+                  className="text-[11px] font-medium text-neutral-500 underline hover:text-neutral-900"
+                >
+                  {showManualOverride ? '자동 판단으로 되돌리기' : '직접 수정'}
+                </button>
+              )}
+            </div>
+
+            <div className="mt-2.5 flex items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-neutral-200 bg-white px-3 py-1 text-xs font-semibold text-neutral-800">
+                <span
+                  className="h-2.5 w-2.5 rounded-full border border-neutral-300"
+                  style={{ backgroundColor: COLOR_SWATCHES[autoColor] || '#ccc' }}
+                />
+                {autoColor}
+              </span>
+              <span className="rounded-full border border-neutral-200 bg-white px-3 py-1 text-xs font-semibold text-neutral-800">
+                {autoFit} 핏
+              </span>
+            </div>
+
+            {/* 편집 모드에서 '직접 수정'을 눌렀을 때만 수동 선택 UI 노출 */}
+            {isEditMode && showManualOverride && (
+              <div className="mt-3 space-y-3 border-t border-neutral-200 pt-3">
+                <div className="flex flex-wrap gap-1.5">
+                  {COLORS.map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      onClick={() => setAutoColor(c)}
+                      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium ${
+                        autoColor === c
+                          ? 'border-neutral-900 bg-neutral-900 text-white'
+                          : 'border-neutral-200 bg-white text-neutral-700'
+                      }`}
+                    >
+                      <span
+                        className="h-2 w-2 rounded-full border border-neutral-300"
+                        style={{ backgroundColor: COLOR_SWATCHES[c] }}
+                      />
+                      {c}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex gap-1.5">
+                  {FITS.map((f) => (
+                    <button
+                      key={f}
+                      type="button"
+                      onClick={() => setAutoFit(f)}
+                      className={`rounded-full border px-3 py-1 text-[11px] font-medium ${
+                        autoFit === f
+                          ? 'border-neutral-900 bg-neutral-900 text-white'
+                          : 'border-neutral-200 bg-white text-neutral-700'
+                      }`}
+                    >
+                      {f}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
 
           {errorMsg && (
@@ -384,7 +527,11 @@ export default function AddClothesModal({ isOpen, onClose, onAdd }) {
               className="inline-flex items-center gap-2 rounded-xl bg-neutral-900 px-5 py-2.5 text-sm font-medium text-white hover:bg-neutral-800 disabled:opacity-60"
             >
               {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
-              {isSubmitting ? '처리 중...' : '옷장에 저장'}
+              {isSubmitting
+                ? '처리 중...'
+                : isEditMode
+                  ? '수정 완료'
+                  : '옷장에 저장'}
             </button>
           </div>
         </form>
