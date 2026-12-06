@@ -1,16 +1,15 @@
 import { get, set } from 'idb-keyval';
 import { SAMPLE_CLOTHES } from '../data/sampleClothes';
 
-const CLOSET_DB_KEY = 'digital_closet_items_v1';
+const CLOSET_DB_KEY = 'digital_closet_items_v2';
 const REMOVEBG_KEY_STORAGE = 'digital_closet_removebg_api_key';
 
 export async function loadClothes() {
   try {
     const stored = await get(CLOSET_DB_KEY);
-    if (Array.isArray(stored)) {
+    if (Array.isArray(stored) && stored.length > 0) {
       return stored;
     }
-    // 최초 실행 시 샘플 데이터 저장 후 반환
     await set(CLOSET_DB_KEY, SAMPLE_CLOTHES);
     return SAMPLE_CLOTHES;
   } catch (error) {
