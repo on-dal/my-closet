@@ -9,6 +9,8 @@ export const CATEGORIES = [
 export const COLORS = [
   '블랙',
   '화이트',
+  '아이보리',
+  '오트밀',
   '그레이',
   '네이비',
   '카키',
@@ -22,6 +24,8 @@ export const FITS = ['슬림', '레귤러', '와이드'];
 export const COLOR_SWATCHES = {
   블랙: '#1c1917',
   화이트: '#ffffff',
+  아이보리: '#f7f3e8',
+  오트밀: '#e3dac9',
   그레이: '#9ca3af',
   네이비: '#1e3a5f',
   카키: '#5c6b53',
