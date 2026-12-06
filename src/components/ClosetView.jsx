@@ -6,6 +6,7 @@ const CATEGORY_LABEL = {
   outer: '아우터',
   top: '상의',
   bottom: '하의',
+  shoes: '신발',
 };
 
 export default function ClosetView({
@@ -62,7 +63,7 @@ export default function ClosetView({
           type="button"
           onClick={onResetSamples}
           className="inline-flex items-center gap-1.5 text-xs font-medium text-neutral-500 transition hover:text-neutral-800"
-          title="기본 샘플 데이터로 복원"
+          title="내 기본 옷장 데이터로 복원"
         >
           <RotateCcw className="h-3.5 w-3.5" />
           <span>샘플 복원</span>
@@ -76,7 +77,7 @@ export default function ClosetView({
             <Shirt className="h-6 w-6" />
           </div>
           <p className="text-sm font-medium text-neutral-700">
-            등록된 옷이 없습니다.
+            등록된 아이템이 없습니다.
           </p>
           <p className="mt-1 text-xs text-neutral-500">
             우측 상단 또는 아래 버튼을 눌러 첫 아이템을 추가해 보세요.
@@ -98,20 +99,28 @@ export default function ClosetView({
               className="group relative flex flex-col overflow-hidden rounded-2xl border border-neutral-200/80 bg-white transition hover:border-neutral-300 hover:shadow-sm"
             >
               {/* 우측 상단 편집 + 삭제 버튼 */}
-              <div className="absolute top-2.5 right-2.5 z-10 flex items-center gap-1 sm:opacity-0 sm:transition sm:group-hover:opacity-100">
+              <div className="absolute top-2.5 right-2.5 z-20 flex items-center gap-1.5">
                 <button
                   type="button"
-                  onClick={() => onEdit(item)}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (onEdit) onEdit(item);
+                  }}
                   aria-label={`${item.name} 편집`}
-                  className="flex h-8 w-8 items-center justify-center rounded-full bg-white/90 text-neutral-500 shadow-xs backdrop-blur-xs transition hover:bg-neutral-900 hover:text-white"
+                  title="옷 편집"
+                  className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-neutral-200/80 bg-white/95 text-neutral-600 shadow-xs transition hover:bg-neutral-900 hover:text-white"
                 >
                   <Pencil className="h-3.5 w-3.5" />
                 </button>
                 <button
                   type="button"
-                  onClick={() => onDelete(item.id)}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (onDelete) onDelete(item.id);
+                  }}
                   aria-label={`${item.name} 삭제`}
-                  className="flex h-8 w-8 items-center justify-center rounded-full bg-white/90 text-neutral-400 shadow-xs backdrop-blur-xs transition hover:bg-red-50 hover:text-red-500"
+                  title="옷 삭제"
+                  className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-neutral-200/80 bg-white/95 text-neutral-500 shadow-xs transition hover:bg-red-50 hover:text-red-500"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                 </button>
