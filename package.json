@@ -13,7 +13,9 @@
     "idb-keyval": "^6.3.0",
     "lucide-react": "^1.88.0",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "@imgly/background-removal": "^1.5.5",
+    "onnxruntime-web": "^1.20.1",
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
