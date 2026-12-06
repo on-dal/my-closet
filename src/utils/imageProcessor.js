@@ -43,6 +43,76 @@ const resizeBlob = (blob, maxSize = 800, mimeType = 'image/png') =>
     img.src = objectUrl;
   });
 
+// 투명 여백을 픽셀 단위로 자동 크롭해 옷 크기 비율을 통일
+const trimTransparentBlob = (blob) =>
+  new Promise((resolve) => {
+    const objectUrl = URL.createObjectURL(blob);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(objectUrl);
+      try {
+        const w = img.width;
+        const h = img.height;
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0);
+
+        const { data } = ctx.getImageData(0, 0, w, h);
+        let minX = w;
+        let minY = h;
+        let maxX = -1;
+        let maxY = -1;
+
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < w; x++) {
+            const alpha = data[(y * w + x) * 4 + 3];
+            if (alpha > 16) {
+              if (x < minX) minX = x;
+              if (x > maxX) maxX = x;
+              if (y < minY) minY = y;
+              if (y > maxY) maxY = y;
+            }
+          }
+        }
+
+        if (maxX <= minX || maxY <= minY) {
+          return resolve(blob);
+        }
+
+        const cropW = maxX - minX + 1;
+        const cropH = maxY - minY + 1;
+        const pad = Math.round(Math.max(cropW, cropH) * 0.02);
+
+        const outCanvas = document.createElement('canvas');
+        outCanvas.width = cropW + pad * 2;
+        outCanvas.height = cropH + pad * 2;
+        const outCtx = outCanvas.getContext('2d');
+        outCtx.drawImage(
+          canvas,
+          minX,
+          minY,
+          cropW,
+          cropH,
+          pad,
+          pad,
+          cropW,
+          cropH
+        );
+
+        outCanvas.toBlob((trimmed) => resolve(trimmed || blob), 'image/png', 0.92);
+      } catch {
+        resolve(blob);
+      }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      resolve(blob);
+    };
+    img.src = objectUrl;
+  });
+
 export const resizeImageFile = async (file, maxSize = 800) => {
   const resized = await resizeBlob(file, maxSize, 'image/jpeg');
   return blobToDataUrl(resized);
@@ -105,17 +175,18 @@ export const removeBackground = async (imageSrc, onProgress) => {
       output: { format: 'image/png' },
       progress: (_key, current, total) => {
         if (onProgress && total > 0) {
-          onProgress(Math.min(99, Math.round((current / total) * 100)));
+          onProgress(Math.min(95, Math.round((current / total) * 100)));
         }
       },
     });
 
+    const trimmedBlob = await trimTransparentBlob(cutoutBlob);
     if (onProgress) onProgress(100);
-    const cutoutDataUrl = await blobToDataUrl(cutoutBlob);
+    const cutoutDataUrl = await blobToDataUrl(trimmedBlob);
     return {
       imageUrl: cutoutDataUrl,
       removed: true,
-      reason: '무료 AI로 배경을 깔끔하게 제거했습니다.',
+      reason: '무료 AI로 배경과 투명 여백을 깔끔하게 정리했습니다.',
     };
   } catch (err) {
     return {
@@ -131,9 +202,10 @@ export const removeBackground = async (imageSrc, onProgress) => {
 const KEYWORD_COLORS = [
   { color: '아이보리', keywords: ['아이보리', 'ivory', '크림', 'cream', '에크루', 'ecru'] },
   { color: '오트밀', keywords: ['오트밀', 'oatmeal', '멜란지'] },
-  { color: '블랙', keywords: ['블랙', 'black', '검정', '검은', '먹색'] },
+  { color: '차콜', keywords: ['차콜', 'charcoal', '다크그레이', '먹색'] },
+  { color: '블랙', keywords: ['블랙', 'black', '검정', '검은'] },
   { color: '화이트', keywords: ['화이트', 'white', '흰색', '백색'] },
-  { color: '그레이', keywords: ['그레이', 'gray', 'grey', '회색', '차콜', 'charcoal', '실버'] },
+  { color: '그레이', keywords: ['그레이', 'gray', 'grey', '회색', '실버'] },
   { color: '네이비', keywords: ['네이비', 'navy', '남색', '다크블루'] },
   { color: '카키', keywords: ['카키', 'khaki', '올리브', 'olive', '국방', '그린', 'green'] },
   { color: '브라운', keywords: ['브라운', 'brown', '갈색', '된장', '모카', '초코', '코코아', '탄'] },
@@ -147,7 +219,8 @@ const rgbToColorName = (r, g, b) => {
   const diff = max - min;
   const lum = 0.299 * r + 0.587 * g + 0.114 * b;
 
-  if (lum < 48 && diff < 28) return '블랙';
+  if (lum < 48 && diff < 26) return '블랙';
+  if (lum >= 48 && lum < 98 && diff < 22) return '차콜';
   if (lum > 235 && diff < 14) return '화이트';
   if (lum > 215 && r >= g && g >= b && diff <= 30) return '아이보리';
   if (lum > 185 && lum <= 220 && r >= g && g >= b && diff <= 26) return '오트밀';
