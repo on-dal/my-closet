@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Plus, Trash2, RotateCcw, Shirt } from 'lucide-react';
+import { Plus, Trash2, Pencil, RotateCcw, Shirt } from 'lucide-react';
 import { CATEGORIES, COLOR_SWATCHES } from '../data/sampleClothes';
 
 const CATEGORY_LABEL = {
@@ -10,6 +10,7 @@ const CATEGORY_LABEL = {
 
 export default function ClosetView({
   clothes,
+  onEdit,
   onDelete,
   onOpenAddModal,
   onResetSamples,
@@ -25,7 +26,7 @@ export default function ClosetView({
     <section className="space-y-6">
       {/* 상단 필터 및 요약 바 */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5">
+        <div className="flex items-center gap-2 overflow-x-auto py-0.5 no-scrollbar">
           {CATEGORIES.map((cat) => {
             const count =
               cat.id === 'all'
@@ -96,15 +97,25 @@ export default function ClosetView({
               key={item.id}
               className="group relative flex flex-col overflow-hidden rounded-2xl border border-neutral-200/80 bg-white transition hover:border-neutral-300 hover:shadow-sm"
             >
-              {/* 삭제 버튼 */}
-              <button
-                type="button"
-                onClick={() => onDelete(item.id)}
-                aria-label={`${item.name} 삭제`}
-                className="absolute top-2.5 right-2.5 z-10 flex h-8 w-8 items-center justify-center rounded-full bg-white/90 text-neutral-400 shadow-xs backdrop-blur-xs transition hover:bg-red-50 hover:text-red-500 sm:opacity-0 sm:group-hover:opacity-100"
-              >
-                <Trash2 className="h-4 w-4" />
-              </button>
+              {/* 우측 상단 편집 + 삭제 버튼 */}
+              <div className="absolute top-2.5 right-2.5 z-10 flex items-center gap-1 sm:opacity-0 sm:transition sm:group-hover:opacity-100">
+                <button
+                  type="button"
+                  onClick={() => onEdit(item)}
+                  aria-label={`${item.name} 편집`}
+                  className="flex h-8 w-8 items-center justify-center rounded-full bg-white/90 text-neutral-500 shadow-xs backdrop-blur-xs transition hover:bg-neutral-900 hover:text-white"
+                >
+                  <Pencil className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onDelete(item.id)}
+                  aria-label={`${item.name} 삭제`}
+                  className="flex h-8 w-8 items-center justify-center rounded-full bg-white/90 text-neutral-400 shadow-xs backdrop-blur-xs transition hover:bg-red-50 hover:text-red-500"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              </div>
 
               {/* 이미지 영역 */}
               <div className="flex aspect-square items-center justify-center bg-neutral-50/80 p-4">
@@ -119,9 +130,17 @@ export default function ClosetView({
               {/* 정보 영역 */}
               <div className="flex flex-1 flex-col justify-between gap-2 p-3.5">
                 <div>
-                  <span className="text-[11px] font-medium text-neutral-400">
-                    {CATEGORY_LABEL[item.category]}
-                  </span>
+                  <div className="flex items-center gap-1.5 text-[11px] font-medium text-neutral-400">
+                    <span>{CATEGORY_LABEL[item.category]}</span>
+                    {item.brand && (
+                      <>
+                        <span>·</span>
+                        <span className="truncate text-neutral-500">
+                          {item.brand}
+                        </span>
+                      </>
+                    )}
+                  </div>
                   <h3 className="mt-0.5 line-clamp-1 text-sm font-semibold text-neutral-900">
                     {item.name}
                   </h3>
