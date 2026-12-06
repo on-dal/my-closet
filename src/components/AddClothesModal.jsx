@@ -30,7 +30,8 @@ export default function AddClothesModal({
   const [name, setName] = useState('');
   const [category, setCategory] = useState('top');
 
-  const [autoColor, setAutoColor] = useState('블랙');
+  // 다중 색상 배열 상태
+  const [selectedColors, setSelectedColors] = useState(['블랙']);
   const [autoFit, setAutoFit] = useState('레귤러');
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [showManualOverride, setShowManualOverride] = useState(false);
@@ -55,7 +56,12 @@ export default function AddClothesModal({
       setBrand(editingItem.brand || '');
       setName(editingItem.name || '');
       setCategory(editingItem.category || 'top');
-      setAutoColor(editingItem.color || '블랙');
+
+      const initColors =
+        Array.isArray(editingItem.colors) && editingItem.colors.length > 0
+          ? editingItem.colors
+          : [editingItem.color || '블랙'];
+      setSelectedColors(initColors);
       setAutoFit(editingItem.fit || '레귤러');
       setShowManualOverride(false);
 
@@ -73,7 +79,7 @@ export default function AddClothesModal({
       setBrand('');
       setName('');
       setCategory('top');
-      setAutoColor('블랙');
+      setSelectedColors(['블랙']);
       setAutoFit('레귤러');
       setShowManualOverride(false);
       setImageUrlInput('');
@@ -105,7 +111,7 @@ export default function AddClothesModal({
         category,
       });
       if (!cancelled) {
-        setAutoColor(result.color);
+        setSelectedColors(result.colors || [result.color]);
         setAutoFit(result.fit);
         setIsAnalyzing(false);
       }
@@ -118,6 +124,16 @@ export default function AddClothesModal({
   }, [isOpen, isEditMode, editingItem, previewUrl, name, category, showManualOverride]);
 
   if (!isOpen) return null;
+
+  // 다중 색상 토글 (최소 1개는 유지)
+  const handleToggleColor = (c) => {
+    setSelectedColors((prev) => {
+      if (prev.includes(c)) {
+        return prev.length > 1 ? prev.filter((item) => item !== c) : prev;
+      }
+      return [...prev, c];
+    });
+  };
 
   const handleFileProcess = async (file) => {
     if (!file) return;
@@ -175,15 +191,18 @@ export default function AddClothesModal({
         statusNote = result.reason;
       }
 
-      let finalColor = autoColor;
+      let finalColors = selectedColors;
       let finalFit = autoFit;
-      if (!showManualOverride && (!isEditMode || imageChanged || name.trim() !== editingItem.name)) {
+      if (
+        !showManualOverride &&
+        (!isEditMode || imageChanged || name.trim() !== editingItem.name)
+      ) {
         const analyzed = await analyzeClothingAttributes({
           imageUrl: finalImageUrl,
           name: name.trim(),
           category,
         });
-        finalColor = analyzed.color;
+        finalColors = analyzed.colors || [analyzed.color];
         finalFit = analyzed.fit;
       }
 
@@ -196,7 +215,8 @@ export default function AddClothesModal({
         brand: brand.trim(),
         name: name.trim(),
         category,
-        color: finalColor,
+        color: finalColors[0],
+        colors: finalColors,
         fit: finalFit,
         imageUrl: finalImageUrl,
         createdAt: isEditMode ? editingItem.createdAt : Date.now(),
@@ -394,13 +414,13 @@ export default function AddClothesModal({
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="예: 2002RC 다크 그레이, 와이드 팬츠"
+                placeholder="예: 스트라이프 럭비 티셔츠 (네이비·아이보리)"
                 className="w-full rounded-xl border border-neutral-200 px-3.5 py-2.5 text-sm outline-none focus:border-neutral-900"
               />
             </div>
           </div>
 
-          {/* 카테고리 선택 (아우터/상의/하의/신발) */}
+          {/* 카테고리 선택 */}
           <div>
             <label className="mb-1.5 block text-xs font-medium text-neutral-700">
               카테고리
@@ -428,7 +448,7 @@ export default function AddClothesModal({
             </div>
           </div>
 
-          {/* 색상·핏 자동 판단 결과 */}
+          {/* 다중 색상 · 핏 자동 판단 & 직접 수정 */}
           <div className="rounded-2xl border border-neutral-200 bg-neutral-50/80 p-3.5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 text-xs font-medium text-neutral-700">
@@ -440,67 +460,82 @@ export default function AddClothesModal({
                 </span>
               </div>
 
-              {isEditMode && (
-                <button
-                  type="button"
-                  onClick={() => setShowManualOverride((prev) => !prev)}
-                  className="text-[11px] font-medium text-neutral-500 underline hover:text-neutral-900"
-                >
-                  {showManualOverride ? '자동 판단으로 되돌리기' : '직접 수정'}
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={() => setShowManualOverride((prev) => !prev)}
+                className="text-[11px] font-medium text-neutral-500 underline hover:text-neutral-900"
+              >
+                {showManualOverride ? '자동 판단으로 되돌리기' : '색상·핏 직접 수정'}
+              </button>
             </div>
 
-            <div className="mt-2.5 flex items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-neutral-200 bg-white px-3 py-1 text-xs font-semibold text-neutral-800">
+            <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+              {selectedColors.map((c) => (
                 <span
-                  className="h-2.5 w-2.5 rounded-full border border-neutral-300"
-                  style={{ backgroundColor: COLOR_SWATCHES[autoColor] || '#ccc' }}
-                />
-                {autoColor}
-              </span>
+                  key={c}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-neutral-200 bg-white px-3 py-1 text-xs font-semibold text-neutral-800"
+                >
+                  <span
+                    className="h-2.5 w-2.5 rounded-full border border-neutral-300"
+                    style={{ backgroundColor: COLOR_SWATCHES[c] || '#ccc' }}
+                  />
+                  {c}
+                </span>
+              ))}
               <span className="rounded-full border border-neutral-200 bg-white px-3 py-1 text-xs font-semibold text-neutral-800">
                 {autoFit} 핏
               </span>
             </div>
 
-            {isEditMode && showManualOverride && (
+            {showManualOverride && (
               <div className="mt-3 space-y-3 border-t border-neutral-200 pt-3">
-                <div className="flex flex-wrap gap-1.5">
-                  {COLORS.map((c) => (
-                    <button
-                      key={c}
-                      type="button"
-                      onClick={() => setAutoColor(c)}
-                      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium ${
-                        autoColor === c
-                          ? 'border-neutral-900 bg-neutral-900 text-white'
-                          : 'border-neutral-200 bg-white text-neutral-700'
-                      }`}
-                    >
-                      <span
-                        className="h-2 w-2 rounded-full border border-neutral-300"
-                        style={{ backgroundColor: COLOR_SWATCHES[c] }}
-                      />
-                      {c}
-                    </button>
-                  ))}
+                <div>
+                  <p className="mb-1.5 text-[11px] text-neutral-500">
+                    색상 (여러 개 중복 선택 가능)
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {COLORS.map((c) => {
+                      const active = selectedColors.includes(c);
+                      return (
+                        <button
+                          key={c}
+                          type="button"
+                          onClick={() => handleToggleColor(c)}
+                          className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium transition ${
+                            active
+                              ? 'border-neutral-900 bg-neutral-900 text-white'
+                              : 'border-neutral-200 bg-white text-neutral-700 hover:border-neutral-300'
+                          }`}
+                        >
+                          <span
+                            className="h-2 w-2 rounded-full border border-neutral-300"
+                            style={{ backgroundColor: COLOR_SWATCHES[c] }}
+                          />
+                          {c}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-                <div className="flex gap-1.5">
-                  {FITS.map((f) => (
-                    <button
-                      key={f}
-                      type="button"
-                      onClick={() => setAutoFit(f)}
-                      className={`rounded-full border px-3 py-1 text-[11px] font-medium ${
-                        autoFit === f
-                          ? 'border-neutral-900 bg-neutral-900 text-white'
-                          : 'border-neutral-200 bg-white text-neutral-700'
-                      }`}
-                    >
-                      {f}
-                    </button>
-                  ))}
+
+                <div>
+                  <p className="mb-1.5 text-[11px] text-neutral-500">핏</p>
+                  <div className="flex gap-1.5">
+                    {FITS.map((f) => (
+                      <button
+                        key={f}
+                        type="button"
+                        onClick={() => setAutoFit(f)}
+                        className={`rounded-full border px-3 py-1 text-[11px] font-medium ${
+                          autoFit === f
+                            ? 'border-neutral-900 bg-neutral-900 text-white'
+                            : 'border-neutral-200 bg-white text-neutral-700'
+                        }`}
+                      >
+                        {f}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
             )}
