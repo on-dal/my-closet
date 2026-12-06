@@ -1,0 +1,394 @@
+import { useState, useRef } from 'react';
+import {
+  X,
+  Upload,
+  Link as LinkIcon,
+  Sparkles,
+  Key,
+  Loader2,
+  Image as ImageIcon,
+} from 'lucide-react';
+import { COLORS, FITS, COLOR_SWATCHES } from '../data/sampleClothes';
+import { resizeImageFile, removeBackground } from '../utils/imageProcessor';
+import { getRemoveBgApiKey, setRemoveBgApiKey } from '../utils/storage';
+
+export default function AddClothesModal({ isOpen, onClose, onAdd }) {
+  const [inputMode, setInputMode] = useState('upload'); // 'upload' | 'url'
+  const [name, setName] = useState('');
+  const [category, setCategory] = useState('top');
+  const [color, setColor] = useState('블랙');
+  const [fit, setFit] = useState('레귤러');
+
+  const [imageUrlInput, setImageUrlInput] = useState('');
+  const [uploadedDataUrl, setUploadedDataUrl] = useState('');
+  const [isDragging, setIsDragging] = useState(false);
+
+  const [apiKey, setApiKey] = useState(() => getRemoveBgApiKey());
+  const [showKeyInput, setShowKeyInput] = useState(false);
+  const [useRemoveBg, setUseRemoveBg] = useState(true);
+
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+
+  const fileInputRef = useRef(null);
+
+  if (!isOpen) return null;
+
+  const previewUrl =
+    inputMode === 'upload' ? uploadedDataUrl : imageUrlInput.trim();
+
+  const handleFileProcess = async (file) => {
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setErrorMsg('이미지 파일(JPG, PNG, WebP 등)만 업로드할 수 있습니다.');
+      return;
+    }
+    setErrorMsg('');
+    try {
+      const resized = await resizeImageFile(file, 800);
+      setUploadedDataUrl(resized);
+    } catch (err) {
+      setErrorMsg(err.message || '이미지 처리 중 오류가 발생했습니다.');
+    }
+  };
+
+  const handleDrop = (e) => {
+    e.preventDefault();
+    setIsDragging(false);
+    const file = e.dataTransfer.files?.[0];
+    handleFileProcess(file);
+  };
+
+  const handleApiKeyChange = (val) => {
+    setApiKey(val);
+    setRemoveBgApiKey(val);
+  };
+
+  const resetForm = () => {
+    setName('');
+    setCategory('top');
+    setColor('블랙');
+    setFit('레귤러');
+    setImageUrlInput('');
+    setUploadedDataUrl('');
+    setErrorMsg('');
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setErrorMsg('');
+
+    if (!name.trim()) {
+      setErrorMsg('옷 이름을 입력해 주세요.');
+      return;
+    }
+    if (!previewUrl) {
+      setErrorMsg(
+        inputMode === 'upload'
+          ? '옷 사진을 업로드해 주세요.'
+          : '이미지 링크(URL)를 입력해 주세요.'
+      );
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      let finalImageUrl = previewUrl;
+      let statusNote = '';
+
+      if (useRemoveBg && apiKey.trim()) {
+        const result = await removeBackground(previewUrl, apiKey);
+        finalImageUrl = result.imageUrl;
+        statusNote = result.reason;
+      }
+
+      const newItem = {
+        id:
+          typeof crypto !== 'undefined' && crypto.randomUUID
+            ? crypto.randomUUID()
+            : `item-${Date.now()}`,
+        name: name.trim(),
+        category,
+        color,
+        fit,
+        imageUrl: finalImageUrl,
+        createdAt: Date.now(),
+      };
+
+      await onAdd(newItem, statusNote);
+      resetForm();
+      onClose();
+    } catch (err) {
+      setErrorMsg(err.message || '저장에 실패했습니다.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-0 backdrop-blur-xs sm:items-center sm:p-4">
+      <div className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-white p-5 shadow-xl sm:rounded-3xl sm:p-6">
+        {/* 모달 헤더 */}
+        <div className="flex items-center justify-between pb-4">
+          <h2 className="text-lg font-semibold text-neutral-900">새 옷 등록</h2>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-full p-1.5 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        {/* remove.bg API 키 설정 영역 */}
+        <div className="mb-4 rounded-2xl border border-neutral-200 bg-neutral-50 p-3">
+          <div className="flex items-center justify-between gap-2">
+            <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-neutral-700">
+              <input
+                type="checkbox"
+                checked={useRemoveBg}
+                onChange={(e) => setUseRemoveBg(e.target.checked)}
+                className="h-4 w-4 rounded border-neutral-300 accent-neutral-900"
+              />
+              <Sparkles className="h-3.5 w-3.5 text-neutral-600" />
+              <span>배경 제거(remove.bg) 자동 적용</span>
+            </label>
+
+            <button
+              type="button"
+              onClick={() => setShowKeyInput((prev) => !prev)}
+              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium text-neutral-600 hover:bg-neutral-200/60"
+            >
+              <Key className="h-3 w-3" />
+              <span>{apiKey ? 'API 키 설정됨' : 'API 키 입력'}</span>
+            </button>
+          </div>
+
+          {showKeyInput && (
+            <div className="mt-2.5 space-y-1.5">
+              <input
+                type="password"
+                value={apiKey}
+                onChange={(e) => handleApiKeyChange(e.target.value)}
+                placeholder="remove.bg API 키 입력 (브라우저 localStorage에 저장)"
+                className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-800 outline-none focus:border-neutral-900"
+              />
+              <p className="text-[11px] text-neutral-500">
+                키가 비어 있거나 호출에 실패해도 에러 없이 원본 이미지로 저장됩니다.
+              </p>
+            </div>
+          )}
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-4">
+          {/* 이미지 입력 방식 탭 */}
+          <div className="grid grid-cols-2 rounded-xl bg-neutral-100 p-1">
+            <button
+              type="button"
+              onClick={() => setInputMode('upload')}
+              className={`flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-medium transition ${
+                inputMode === 'upload'
+                  ? 'bg-white text-neutral-900 shadow-xs'
+                  : 'text-neutral-500 hover:text-neutral-800'
+              }`}
+            >
+              <Upload className="h-3.5 w-3.5" />
+              사진 업로드
+            </button>
+            <button
+              type="button"
+              onClick={() => setInputMode('url')}
+              className={`flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-medium transition ${
+                inputMode === 'url'
+                  ? 'bg-white text-neutral-900 shadow-xs'
+                  : 'text-neutral-500 hover:text-neutral-800'
+              }`}
+            >
+              <LinkIcon className="h-3.5 w-3.5" />
+              이미지 링크(URL)
+            </button>
+          </div>
+
+          {/* 업로드 또는 URL 입력 UI */}
+          {inputMode === 'upload' ? (
+            <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                setIsDragging(true);
+              }}
+              onDragLeave={() => setIsDragging(false)}
+              onDrop={handleDrop}
+              onClick={() => fileInputRef.current?.click()}
+              className={`flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed p-5 text-center transition ${
+                isDragging
+                  ? 'border-neutral-900 bg-neutral-100'
+                  : 'border-neutral-200 bg-neutral-50/70 hover:border-neutral-300'
+              }`}
+            >
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => handleFileProcess(e.target.files?.[0])}
+              />
+              {uploadedDataUrl ? (
+                <div className="flex flex-col items-center gap-2">
+                  <img
+                    src={uploadedDataUrl}
+                    alt="업로드 미리보기"
+                    className="h-36 w-36 object-contain"
+                  />
+                  <span className="text-xs text-neutral-500">
+                    클릭하거나 새 파일을 드래그해 변경 (800px 이하 자동 최적화)
+                  </span>
+                </div>
+              ) : (
+                <>
+                  <div className="mb-2 flex h-10 w-10 items-center justify-center rounded-full bg-white text-neutral-500 shadow-xs">
+                    <Upload className="h-5 w-5" />
+                  </div>
+                  <p className="text-xs font-medium text-neutral-700">
+                    사진을 드래그 앤 드롭하거나 클릭해 선택하세요
+                  </p>
+                  <p className="mt-1 text-[11px] text-neutral-400">
+                    최대 너비 800px로 자동 리사이징되어 IndexedDB에 저장됩니다
+                  </p>
+                </>
+              )}
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <input
+                type="url"
+                value={imageUrlInput}
+                onChange={(e) => setImageUrlInput(e.target.value)}
+                placeholder="https://example.com/clothes.png"
+                className="w-full rounded-xl border border-neutral-200 px-3.5 py-2.5 text-sm outline-none focus:border-neutral-900"
+              />
+              <div className="flex h-36 items-center justify-center rounded-2xl border border-neutral-200 bg-neutral-50 p-3">
+                {imageUrlInput.trim() ? (
+                  <img
+                    src={imageUrlInput.trim()}
+                    alt="URL 미리보기"
+                    className="max-h-full max-w-full object-contain"
+                  />
+                ) : (
+                  <div className="flex flex-col items-center gap-1 text-neutral-400">
+                    <ImageIcon className="h-6 w-6" />
+                    <span className="text-xs">이미지 링크를 입력하면 미리보기가 표시됩니다</span>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* 옷 이름 */}
+          <div>
+            <label className="mb-1.5 block text-xs font-medium text-neutral-700">
+              아이템 이름
+            </label>
+            <input
+              type="text"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="예: 차콜 오버핏 자켓, 화이트 반팔티"
+              className="w-full rounded-xl border border-neutral-200 px-3.5 py-2.5 text-sm outline-none focus:border-neutral-900"
+            />
+          </div>
+
+          {/* 카테고리 & 핏 */}
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-neutral-700">
+                카테고리
+              </label>
+              <select
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+                className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-neutral-900"
+              >
+                <option value="outer">아우터</option>
+                <option value="top">상의</option>
+                <option value="bottom">하의</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-neutral-700">
+                핏
+              </label>
+              <select
+                value={fit}
+                onChange={(e) => setFit(e.target.value)}
+                className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-neutral-900"
+              >
+                {FITS.map((f) => (
+                  <option key={f} value={f}>
+                    {f}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {/* 색상 선택 */}
+          <div>
+            <label className="mb-1.5 block text-xs font-medium text-neutral-700">
+              색상
+            </label>
+            <div className="flex flex-wrap gap-2">
+              {COLORS.map((c) => {
+                const isSelected = color === c;
+                return (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => setColor(c)}
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition ${
+                      isSelected
+                        ? 'border-neutral-900 bg-neutral-900 text-white'
+                        : 'border-neutral-200 bg-white text-neutral-700 hover:border-neutral-300'
+                    }`}
+                  >
+                    <span
+                      className="h-2.5 w-2.5 rounded-full border border-neutral-300"
+                      style={{ backgroundColor: COLOR_SWATCHES[c] }}
+                    />
+                    {c}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {errorMsg && (
+            <p className="rounded-xl bg-red-50 px-3 py-2 text-xs text-red-600">
+              {errorMsg}
+            </p>
+          )}
+
+          {/* 제출 버튼 */}
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={isSubmitting}
+              className="rounded-xl border border-neutral-200 px-4 py-2.5 text-sm font-medium text-neutral-600 hover:bg-neutral-50"
+            >
+              취소
+            </button>
+            <button
+              type="submit"
+              disabled={isSubmitting}
+              className="inline-flex items-center gap-2 rounded-xl bg-neutral-900 px-5 py-2.5 text-sm font-medium text-white hover:bg-neutral-800 disabled:opacity-60"
+            >
+              {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
+              {isSubmitting ? '처리 중...' : '옷장에 저장'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
