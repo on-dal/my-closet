@@ -84,7 +84,6 @@ export default function AddClothesModal({
   const previewUrl =
     inputMode === 'upload' ? uploadedDataUrl : imageUrlInput.trim();
 
-  // 사진·이름·카테고리가 변경될 때만 자동 분석 실행
   useEffect(() => {
     if (!isOpen || showManualOverride) return;
     if (!previewUrl && !name.trim()) return;
@@ -215,7 +214,6 @@ export default function AddClothesModal({
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-0 backdrop-blur-xs sm:items-center sm:p-4">
       <div className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-white p-5 shadow-xl sm:rounded-3xl sm:p-6">
-        {/* 모달 헤더 */}
         <div className="flex items-center justify-between pb-4">
           <h2 className="text-lg font-semibold text-neutral-900">
             {isEditMode ? '옷 편집' : '새 옷 등록'}
@@ -298,7 +296,6 @@ export default function AddClothesModal({
             </button>
           </div>
 
-          {/* 업로드 또는 URL 입력 UI */}
           {inputMode === 'upload' ? (
             <div
               onDragOver={(e) => {
@@ -384,7 +381,7 @@ export default function AddClothesModal({
                 type="text"
                 value={brand}
                 onChange={(e) => setBrand(e.target.value)}
-                placeholder="예: 무신사 스탠다드, 칼하트"
+                placeholder="예: 뉴발란스, 칼하트"
                 className="w-full rounded-xl border border-neutral-200 px-3.5 py-2.5 text-sm outline-none focus:border-neutral-900"
               />
             </div>
@@ -397,22 +394,23 @@ export default function AddClothesModal({
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="예: 와이드 치노 팬츠, 옥스포드 셔츠"
+                placeholder="예: 2002RC 다크 그레이, 와이드 팬츠"
                 className="w-full rounded-xl border border-neutral-200 px-3.5 py-2.5 text-sm outline-none focus:border-neutral-900"
               />
             </div>
           </div>
 
-          {/* 카테고리 선택 */}
+          {/* 카테고리 선택 (아우터/상의/하의/신발) */}
           <div>
             <label className="mb-1.5 block text-xs font-medium text-neutral-700">
               카테고리
             </label>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-4 gap-2">
               {[
                 { id: 'outer', label: '아우터' },
                 { id: 'top', label: '상의' },
                 { id: 'bottom', label: '하의' },
+                { id: 'shoes', label: '신발' },
               ].map((cat) => (
                 <button
                   key={cat.id}
@@ -514,7 +512,6 @@ export default function AddClothesModal({
             </p>
           )}
 
-          {/* 제출 버튼 */}
           <div className="flex justify-end gap-2 pt-2">
             <button
               type="button"
